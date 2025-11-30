@@ -1,0 +1,122 @@
+'use client'
+
+import { useState } from 'react'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { UserPlus, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { addBeneficiary } from '@/lib/beneficiaries'
+import { CreateBeneficiaryInput } from '@/types'
+
+interface AddBeneficiaryDialogProps {
+    onSuccess?: () => void
+    children?: React.ReactNode
+}
+
+export function AddBeneficiaryDialog({ onSuccess, children }: AddBeneficiaryDialogProps) {
+    const [open, setOpen] = useState(false)
+    const [loading, setLoading] = useState(false)
+    const [formData, setFormData] = useState<CreateBeneficiaryInput>({
+        name: '',
+        email: '',
+        relation: ''
+    })
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setLoading(true)
+
+        try {
+            await addBeneficiary(formData)
+            setFormData({ name: '', email: '', relation: '' })
+            setOpen(false)
+            toast.success('Beneficiary added successfully')
+            onSuccess?.()
+        } catch (error) {
+            console.error('Failed to add beneficiary:', error)
+            toast.error('Failed to add beneficiary. Please try again.')
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                {children || <Button>Add Beneficiary</Button>}
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                    <DialogTitle>Add Beneficiary</DialogTitle>
+                    <DialogDescription>
+                        Add a trusted person who will receive access to your vault.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="name">Full Name</Label>
+                        <Input
+                            id="name"
+                            required
+                            placeholder="John Doe"
+                            value={formData.name}
+                            onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                            disabled={loading}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="email">Email Address</Label>
+                        <Input
+                            id="email"
+                            type="email"
+                            required
+                            placeholder="john@example.com"
+                            value={formData.email}
+                            onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
+                            disabled={loading}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="relation">Relationship (Optional)</Label>
+                        <Input
+                            id="relation"
+                            placeholder="Spouse, Child, Lawyer, etc."
+                            value={formData.relation || ''}
+                            onChange={(e) => setFormData(prev => ({ ...prev, relation: e.target.value }))}
+                            disabled={loading}
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-4">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setOpen(false)}
+                            disabled={loading}
+                        >
+                            Cancel
+                        </Button>
+                        <Button type="submit" disabled={loading}>
+                            {loading ? (
+                                <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Adding...
+                                </>
+                            ) : (
+                                <>
+                                    <UserPlus className="mr-2 h-4 w-4" />
+                                    Add Beneficiary
+                                </>
+                            )}
+                        </Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    )
+}

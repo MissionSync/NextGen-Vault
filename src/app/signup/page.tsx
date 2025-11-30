@@ -1,0 +1,144 @@
+'use client'
+
+import Link from 'next/link'
+import { useState } from 'react'
+import { signup } from '@/app/auth/actions'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
+import { FolderLock, Loader2, CheckCircle2 } from 'lucide-react'
+
+export default function SignupPage() {
+    const [isLoading, setIsLoading] = useState(false)
+    const [isSuccess, setIsSuccess] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+
+    const handleSubmit = async (formData: FormData) => {
+        setIsLoading(true)
+        setError(null)
+        try {
+            const result = await signup(formData)
+            if (result?.error) {
+                setError(result.error)
+            } else if (result?.success) {
+                setIsSuccess(true)
+            }
+        } catch (error) {
+            console.error('Signup error:', error)
+            setError('Something went wrong. Please try again.')
+        } finally {
+            setIsLoading(false)
+        }
+    }
+
+    if (isSuccess) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+                <Card className="w-full max-w-md text-center">
+                    <CardHeader>
+                        <div className="flex justify-center mb-4">
+                            <div className="p-3 bg-green-100 dark:bg-green-900/30 rounded-full">
+                                <CheckCircle2 className="h-12 w-12 text-green-600 dark:text-green-400" />
+                            </div>
+                        </div>
+                        <CardTitle className="text-2xl font-bold">Check your email</CardTitle>
+                        <CardDescription>
+                            We&apos;ve sent you a verification link. Please check your inbox to verify your account.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-muted-foreground">
+                            Once verified, you can sign in to your account.
+                        </p>
+                    </CardContent>
+                    <CardFooter className="justify-center">
+                        <Button asChild variant="outline">
+                            <Link href="/login">Return to Login</Link>
+                        </Button>
+                    </CardFooter>
+                </Card>
+            </div>
+        )
+    }
+
+    return (
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+            <Card className="w-full max-w-md">
+                <CardHeader className="space-y-1 text-center">
+                    <div className="flex justify-center mb-4">
+                        <div className="p-3 bg-primary/10 rounded-full">
+                            <FolderLock className="h-8 w-8 text-primary" />
+                        </div>
+                    </div>
+                    <CardTitle className="text-2xl font-bold">Create an account</CardTitle>
+                    <CardDescription>
+                        Enter your details to create your secure vault
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {error && (
+                        <div className="mb-4 p-3 text-sm text-red-500 bg-red-50 dark:bg-red-900/10 rounded-md border border-red-200 dark:border-red-800">
+                            {error}
+                        </div>
+                    )}
+                    <form action={handleSubmit} className="space-y-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="fullName">Full Name</Label>
+                            <Input
+                                id="fullName"
+                                name="fullName"
+                                placeholder="John Doe"
+                                required
+                                disabled={isLoading}
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="email">Email</Label>
+                            <Input
+                                id="email"
+                                name="email"
+                                type="email"
+                                placeholder="name@example.com"
+                                required
+                                disabled={isLoading}
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="password">Password</Label>
+                            <Input
+                                id="password"
+                                name="password"
+                                type="password"
+                                required
+                                disabled={isLoading}
+                                minLength={6}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Must be at least 6 characters long
+                            </p>
+                        </div>
+                        <Button type="submit" className="w-full" disabled={isLoading}>
+                            {isLoading ? (
+                                <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Creating account...
+                                </>
+                            ) : (
+                                'Create Account'
+                            )}
+                        </Button>
+                    </form>
+                </CardContent>
+                <CardFooter className="flex flex-col space-y-4 text-center">
+                    <div className="text-sm text-muted-foreground">
+                        Already have an account?{' '}
+                        <Link href="/login" className="text-primary hover:underline font-medium">
+                            Sign in
+                        </Link>
+                    </div>
+                </CardFooter>
+            </Card>
+        </div>
+    )
+}
