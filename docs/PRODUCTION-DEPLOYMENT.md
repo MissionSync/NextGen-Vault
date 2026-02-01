@@ -1,4 +1,5 @@
 # Production Deployment Guide - Legacy Vault
+
 **Domain**: nextgen-vault.com  
 **Platform**: Vercel (Recommended) or Netlify  
 **DNS**: Cloudflare
@@ -8,12 +9,14 @@
 ## 📋 Pre-Deployment Checklist
 
 ### ✅ Completed
+
 - [x] All features tested and working
 - [x] No critical bugs
 - [x] Database schema deployed
 - [x] Domain purchased (nextgen-vault.com)
 
 ### 🔄 To Complete
+
 - [ ] Production Supabase project setup
 - [ ] Environment variables configured
 - [ ] Vercel deployment
@@ -45,32 +48,37 @@ Once your project is ready:
 2. Run these SQL files **in order**:
 
 **File 1: `supabase-schema.sql`**
+
 ```sql
 -- Copy and paste the entire contents of web/supabase-schema.sql
 -- This creates: files, beneficiaries, file_permissions, activity_log tables
 ```
 
 **File 2: `beneficiary-updates.sql`**
+
 ```sql
 -- Copy and paste the entire contents of web/beneficiary-updates.sql
 -- This adds: legacy_settings table and beneficiary linking
 ```
 
 **File 3: `passwords-schema.sql`**
+
 ```sql
 -- Copy and paste the entire contents of web/passwords-schema.sql
 -- This creates: passwords table for Memories feature
 ```
 
 **File 4: `fix-signup-trigger.sql`**
+
 ```sql
 -- Copy and paste the entire contents of web/fix-signup-trigger.sql
 -- This fixes the signup trigger for beneficiary linking
 ```
 
-3. Verify all tables are created:
-   - Go to **Table Editor**
-   - You should see: `files`, `beneficiaries`, `file_permissions`, `activity_log`, `legacy_settings`, `passwords`
+3.Verify all tables are created:
+
+- Go to **Table Editor**
+- You should see: `files`, `beneficiaries`, `file_permissions`, `activity_log`, `legacy_settings`, `passwords`
 
 ### 1.3 Create Storage Bucket
 
@@ -89,7 +97,8 @@ Once your project is ready:
 3. Click **"New Policy"**
 4. Add these policies:
 
-**Policy 1: Upload**
+#### Policy 1: Upload
+
 ```sql
 CREATE POLICY "Users can upload their own files"
 ON storage.objects FOR INSERT
@@ -100,7 +109,8 @@ WITH CHECK (
 );
 ```
 
-**Policy 2: Download**
+#### Policy 2: Download
+
 ```sql
 CREATE POLICY "Users can view their own files"
 ON storage.objects FOR SELECT
@@ -111,7 +121,8 @@ USING (
 );
 ```
 
-**Policy 3: Delete**
+#### Policy 3: Delete
+
 ```sql
 CREATE POLICY "Users can delete their own files"
 ON storage.objects FOR DELETE
@@ -141,6 +152,7 @@ USING (
    - **Reset Password**: Password reset
 
 **Example Confirm Signup Template:**
+
 ```html
 <h2>Welcome to Legacy Vault!</h2>
 <p>Thank you for signing up. Click the link below to confirm your email:</p>
@@ -180,6 +192,7 @@ vercel
 ```
 
 **Follow the prompts:**
+
 - Set up and deploy? **Y**
 - Which scope? Select your account
 - Link to existing project? **N**
@@ -188,13 +201,15 @@ vercel
 - Want to override settings? **N**
 
 Vercel will:
+
 1. Build your Next.js app
 2. Deploy to a preview URL
 3. Give you a URL like: `https://legacy-vault-xxxxx.vercel.app`
 
 ### 2.4 Add Environment Variables to Vercel
 
-**Option A: Via Vercel Dashboard**
+#### Option A: Via Vercel Dashboard
+
 1. Go to [Vercel Dashboard](https://vercel.com/dashboard)
 2. Select your project
 3. Go to **Settings** → **Environment Variables**
@@ -205,7 +220,8 @@ Vercel will:
 | `NEXT_PUBLIC_SUPABASE_URL` | Your production Supabase URL | Production, Preview, Development |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Your production anon key | Production, Preview, Development |
 
-**Option B: Via CLI**
+#### Option B: Via CLI
+
 ```bash
 vercel env add NEXT_PUBLIC_SUPABASE_URL
 # Paste your production Supabase URL
@@ -236,7 +252,8 @@ This will deploy to production with your environment variables.
 6. Vercel will show you DNS records to add
 
 **You'll see something like:**
-```
+
+```bash
 Type: A
 Name: @
 Value: 76.76.21.21
@@ -254,21 +271,23 @@ Value: cname.vercel-dns.com
 4. **Delete any existing A or CNAME records** for `@` and `www`
 5. Add the records Vercel provided:
 
-**Record 1: Root Domain**
+#### Record 1: Root Domain
+
 - **Type**: A
 - **Name**: `@`
 - **IPv4 address**: `76.76.21.21` (from Vercel)
 - **Proxy status**: ☁️ **Proxied** (Orange cloud)
 - **TTL**: Auto
 
-**Record 2: WWW Subdomain**
+#### Record 2: WWW Subdomain
+
 - **Type**: CNAME
 - **Name**: `www`
 - **Target**: `cname.vercel-dns.com` (from Vercel)
 - **Proxy status**: ☁️ **Proxied** (Orange cloud)
 - **TTL**: Auto
 
-6. Click **"Save"**
+6.Click **"Save"**
 
 ### 3.3 Configure SSL in Cloudflare
 
@@ -291,6 +310,7 @@ Value: cname.vercel-dns.com
 ### 3.5 Verify Domain is Working
 
 Once DNS propagates:
+
 1. Visit: `https://nextgen-vault.com`
 2. Verify SSL certificate is valid (🔒 in browser)
 3. Test signup and login
@@ -361,6 +381,7 @@ Create `vercel.json` in your project root:
 ```
 
 Redeploy:
+
 ```bash
 vercel --prod
 ```
@@ -389,6 +410,7 @@ vercel env add RESEND_API_KEY
 ### 5.3 Update Email Sender
 
 In your code, update the sender email to use your domain:
+
 - From: `noreply@nextgen-vault.com`
 
 ---
@@ -469,6 +491,7 @@ Follow the wizard to configure Sentry.
 ### 8.1 Update README
 
 Update your README.md with:
+
 - Production URL: `https://nextgen-vault.com`
 - Features list
 - Tech stack
@@ -495,25 +518,33 @@ Update your README.md with:
 ## 🚨 Troubleshooting
 
 ### Issue: Domain not resolving
-**Solution**: 
+
+**Solution**:
+
 - Wait 30 minutes for DNS propagation
 - Check DNS records in Cloudflare
 - Verify records match Vercel's requirements
 
 ### Issue: SSL certificate error
+
 **Solution**:
+
 - Ensure Cloudflare SSL mode is "Full (strict)"
 - Wait for certificate to provision (~10 minutes)
 - Clear browser cache
 
 ### Issue: Signup not working
+
 **Solution**:
+
 - Check Supabase Site URL is correct
 - Verify email confirmation is enabled
 - Check environment variables in Vercel
 
 ### Issue: File upload failing
+
 **Solution**:
+
 - Verify storage bucket exists
 - Check storage policies are correct
 - Verify environment variables
@@ -553,13 +584,14 @@ Once everything is checked:
 
 ---
 
-**Congratulations! Legacy Vault is now live at https://nextgen-vault.com! 🚀**
+**Congratulations! Legacy Vault is now live at <https://nextgen-vault.com!> 🚀**
 
 ---
 
 ## 📞 Support
 
 If you encounter issues:
+
 - Check Vercel deployment logs
 - Check Supabase logs
 - Review Cloudflare analytics
@@ -567,5 +599,3 @@ If you encounter issues:
 - Clear browser cache
 
 ---
-
-**End of Deployment Guide**
