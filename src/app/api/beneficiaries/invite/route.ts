@@ -3,7 +3,11 @@ import { NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { logActivity } from '@/lib/activity';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+function getResendClient() {
+    const key = process.env.RESEND_API_KEY;
+    if (!key) return null;
+    return new Resend(key);
+}
 
 export async function POST(request: Request) {
     try {
@@ -59,7 +63,8 @@ export async function POST(request: Request) {
         let emailData = null;
 
         // Only send email if recipient is verified email OR in production with verified domain
-        if (!isDevelopment || beneficiary.email === verifiedEmail) {
+        const resend = getResendClient();
+        if (resend && (!isDevelopment || beneficiary.email === verifiedEmail)) {
             const { data: resendData, error: emailError } = await resend.emails.send({
                 from: sender,
                 to: beneficiary.email,

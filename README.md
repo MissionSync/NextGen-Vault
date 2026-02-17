@@ -16,30 +16,35 @@
 ## ✨ Features
 
 ### 🔐 Secure File Storage
+
 - **End-to-end encrypted** file storage
 - Support for documents, photos, videos, and more
 - **Organized vault system** with categories and tags
 - **Bulk operations** for efficient file management
 
 ### 👥 Beneficiary Management
+
 - Add trusted beneficiaries to your vault
 - **Granular permissions** (view, add, delete)
 - **Email invitations** with secure onboarding
 - **Legacy transfer protocol** with customizable activation
 
 ### 🔑 Password & Credentials Manager (Memories)
+
 - Store social media logins and important passwords
 - Secure credential sharing with beneficiaries
 - Encrypted password vault
 - Photo and video attachments
 
 ### 📊 Activity Dashboard
+
 - Real-time activity tracking
 - File upload/download history
 - Beneficiary access logs
 - Storage usage analytics
 
 ### 🎯 Additional Features
+
 - **Responsive design** - Works on desktop, tablet, and mobile
 - **Dark mode support** - Modern, accessible UI
 - **Real-time notifications** - Stay informed of vault activities
@@ -51,12 +56,14 @@
 ## 🛠️ Tech Stack
 
 ### Frontend
+
 - **[Next.js 15](https://nextjs.org/)** - React framework with App Router
 - **[TypeScript](https://www.typescriptlang.org/)** - Type-safe development
 - **[Tailwind CSS](https://tailwindcss.com/)** - Utility-first styling
 - **[shadcn/ui](https://ui.shadcn.com/)** - Beautiful, accessible components
 
 ### Backend
+
 - **[Supabase](https://supabase.com/)** - Backend as a Service
   - PostgreSQL database
   - Authentication & authorization
@@ -65,6 +72,7 @@
   - Real-time subscriptions
 
 ### Deployment
+
 - **[Vercel](https://vercel.com/)** - Hosting and deployment
 - **[Cloudflare](https://cloudflare.com/)** - DNS and CDN
 
@@ -81,29 +89,32 @@
 ### Installation
 
 1. **Clone the repository**
+
    ```bash
    git clone https://github.com/yourusername/legacy-vault.git
    cd legacy-vault/web
    ```
 
 2. **Install dependencies**
+
    ```bash
    npm install
    ```
 
 3. **Set up environment variables**
+
    ```bash
    cp env.example .env.local
    ```
 
    Edit `.env.local` and add your Supabase credentials:
+
    ```env
    NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
    NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
    ```
 
 4. **Set up the database**
-   
    Run the SQL migrations in your Supabase project (in order):
    - `database/supabase-schema.sql`
    - `database/beneficiary-updates.sql`
@@ -111,25 +122,24 @@
    - `database/fix-signup-trigger.sql`
 
 5. **Create storage bucket**
-   
    In Supabase Dashboard:
    - Create a bucket named `vault-files`
    - Apply storage policies from `database/storage-policies.sql`
 
 6. **Run the development server**
+
    ```bash
    npm run dev
    ```
 
-7. **Open your browser**
-   
+7. **Open your browser** 
    Navigate to [http://localhost:3000](http://localhost:3000)
 
 ---
 
 ## 📁 Project Structure
 
-```
+```txt
 web/
 ├── src/
 │   ├── app/              # Next.js App Router pages
@@ -157,6 +167,7 @@ web/
 ## 🗄️ Database Schema
 
 ### Core Tables
+
 - **`files`** - User uploaded files and metadata
 - **`beneficiaries`** - Beneficiary information and relationships
 - **`file_permissions`** - Granular file access control
@@ -165,6 +176,7 @@ web/
 - **`legacy_settings`** - User-specific legacy transfer settings
 
 ### Security
+
 - **Row Level Security (RLS)** enabled on all tables
 - **User-scoped policies** ensure data isolation
 - **Encrypted storage** for sensitive data
@@ -198,6 +210,7 @@ web/
 ### Deploy to Vercel
 
 1. **Push code to GitHub**
+
    ```bash
    git add .
    git commit -m "Initial commit"

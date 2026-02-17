@@ -156,7 +156,7 @@ legacy-vault/
 
 ---
 
-## 🚀 Deployment Status
+## 🚀 Deployment Status (Updated 2026-02-17)
 
 ### Completed
 - ✅ All features developed and tested
@@ -164,45 +164,45 @@ legacy-vault/
 - ✅ Security headers configured
 - ✅ Deployment scripts created
 - ✅ Documentation complete
+- ✅ Production Supabase project created (6 tables, RLS enabled)
+- ✅ Storage bucket `vault-files` created with production RLS policies
+- ✅ Email verification enabled in Supabase Auth
+- ✅ Deployed to Vercel (Next.js 16.1.6)
+- ✅ DNS configured (Cloudflare → Vercel)
+- ✅ SSL/HTTPS working
+- ✅ Domain `nextgen-vault.com` live
 
-### Ready to Deploy
-- [ ] Create production Supabase project
-- [ ] Run database migrations
-- [ ] Deploy to Vercel
-- [ ] Configure DNS (Cloudflare)
-- [ ] Enable email verification
-- [ ] Test production environment
+### Known Issues
+- ⚠️ Landing page (`/`) shows default Next.js template — needs a proper landing page or redirect to `/login`
+- ⚠️ Supabase Auth Site URL needs to be set to `https://nextgen-vault.com`
+- ⚠️ Supabase Auth Redirect URLs need `https://nextgen-vault.com/**`
+- ⚠️ Resend (email service) not yet configured
 
-### Deployment Time
-**Estimated**: 40 minutes  
-**Breakdown**:
-- Supabase setup: 15 min
-- Vercel deployment: 10 min
-- DNS configuration: 5 min
-- Testing: 10 min
+### Fixes Applied During Deployment
+- Fixed Resend client crash at build time (lazy initialization)
+- Updated Next.js 16.0.3 → 16.1.6 (CVE-2025-66478 security fix)
+- Updated page metadata from default "Create Next App" to "Legacy Vault"
+- Re-enabled RLS on all tables (was disabled for dev testing)
+- Added production storage bucket policies (user-scoped access)
 
 ---
 
 ## 🎯 Next Steps
 
-### Immediate (Before Launch)
-1. **Create Production Supabase**
-   - New project at supabase.com
-   - Run all SQL migrations
-   - Create storage bucket
-   - Enable email verification
+### Immediate (To Complete Launch)
+1. **Fix Landing Page**
+   - Replace default Next.js page at `/` with Legacy Vault landing or redirect to `/login`
 
-2. **Deploy to Vercel**
-   - Install Vercel CLI: `npm install -g vercel`
-   - Run: `./deploy.sh` or `vercel --prod`
-   - Add environment variables
+2. **Configure Supabase Auth URLs**
+   - Site URL: `https://nextgen-vault.com`
+   - Redirect URLs: `https://nextgen-vault.com/**`
 
-3. **Configure DNS**
-   - Add A and CNAME records to Cloudflare
-   - Point to Vercel
-   - Enable SSL (Full strict)
+3. **Set Up Resend (Optional)**
+   - Create account at resend.com
+   - Verify domain `nextgen-vault.com`
+   - Add `RESEND_API_KEY` env var to Vercel
 
-4. **Test Everything**
+4. **Smoke Test Production**
    - Signup → Email → Login
    - Upload → Download → Delete
    - Add beneficiary → Invite
@@ -348,13 +348,20 @@ Your application is **fully tested** and **ready to deploy** to:
 
 ## 🚀 Launch Checklist
 
-- [ ] Create production Supabase project
-- [ ] Run database migrations
-- [ ] Deploy to Vercel
-- [ ] Configure environment variables
-- [ ] Set up DNS in Cloudflare
-- [ ] Enable email verification
-- [ ] Test production site
+- [x] Create production Supabase project
+- [x] Run database migrations (6 tables)
+- [x] Create storage bucket with production RLS policies
+- [x] Enable email verification
+- [x] Deploy to Vercel
+- [x] Configure environment variables (SUPABASE_URL, ANON_KEY)
+- [x] Set up DNS in Cloudflare
+- [x] SSL/HTTPS working
+- [x] Fix Next.js security vulnerability (CVE-2025-66478)
+- [x] Re-enable RLS on all tables
+- [ ] Fix landing page (still showing default Next.js template)
+- [ ] Configure Supabase Auth Site URL and Redirect URLs
+- [ ] Set up Resend for email invitations
+- [ ] Production smoke test
 - [ ] Monitor and iterate
 
 ---
