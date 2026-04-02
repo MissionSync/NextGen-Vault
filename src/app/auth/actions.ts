@@ -29,7 +29,8 @@ export async function login(formData: FormData) {
     })
 
     if (!parsed.success) {
-        return { error: parsed.error.message }
+        const messages = parsed.error.issues.map((issue) => issue.message)
+        return { error: messages.join('. ') }
     }
 
     const { error } = await supabase.auth.signInWithPassword({
@@ -55,7 +56,8 @@ export async function signup(formData: FormData) {
     })
 
     if (!parsed.success) {
-        return { error: parsed.error.message }
+        const messages = parsed.error.issues.map((issue) => issue.message)
+        return { error: messages.join('. ') }
     }
 
     const { error } = await supabase.auth.signUp({
