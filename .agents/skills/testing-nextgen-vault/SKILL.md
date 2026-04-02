@@ -47,17 +47,12 @@ The middleware at `src/lib/supabase/middleware.ts` redirects:
 - Unauthenticated users on `/dashboard/*` → `/login`
 - Authenticated users on `/login` or `/signup` → `/dashboard`
 
-### Testing Dashboard Pages Without Auth
-If you don't have real Supabase credentials, you can temporarily comment out the redirect in `src/lib/supabase/middleware.ts` (lines 38-41) to access dashboard pages:
-```typescript
-// Temporarily disable for testing:
-// if (request.nextUrl.pathname.startsWith('/dashboard') && !user) {
-//     return NextResponse.redirect(new URL('/login', request.url))
-// }
-```
-**Always revert this change after testing.**
+### Known Issue: Auth Redirect May Not Work Locally
+Even with real Supabase credentials, the auth middleware may NOT redirect unauthenticated users when testing locally. The `getUser()` call appears to silently error (rather than returning `{data: {user: null}}`) when no auth cookies are present in the browser. This means dashboard pages are accessible without login locally.
 
-With placeholder Supabase credentials, `getUser()` may not properly return null, so the redirect might not trigger even when re-enabled. This is expected — the redirect works correctly with real credentials.
+This behavior may differ on Vercel where the Supabase SSR client behaves differently. Verify auth redirect behavior on the production/preview deployment if auth protection is critical.
+
+If you need to test dashboard pages, you can access them directly without needing to disable the middleware.
 
 ## Vercel Preview
 
@@ -73,12 +68,25 @@ The billing page at `/dashboard/billing` shows:
 - Upgrade cards for free users with pricing and CTA buttons
 - Subscribe Now (monthly) and Get Lifetime Access (lifetime) buttons
 - Stripe checkout requires `STRIPE_SECRET_KEY` and price IDs to function
+- Clicking Subscribe Now/Get Lifetime Access sends POST to `/api/stripe/checkout` — returns 401 without an authenticated session (expected behavior)
+
+## Signup Form Validation
+
+The signup form uses Zod server-side validation (`src/app/auth/actions.ts`). Password requirements:
+- Minimum 8 characters
+- At least one uppercase letter
+- At least one number
+
+**Known Issue:** Validation errors may display as raw Zod JSON objects instead of formatted user-friendly messages. The validation itself works correctly — the error display formatting may need improvement.
+
+Browser HTML5 validation (required fields, email format, minlength) fires before Zod server-side validation. To test Zod specifically, provide values that pass HTML5 validation but fail Zod (e.g., a 6-char all-lowercase password).
 
 ## Stripe Integration
 
 - API routes: `/api/stripe/checkout`, `/api/stripe/webhook`, `/api/stripe/portal`
 - Without `STRIPE_SECRET_KEY`, the server logs "STRIPE_SECRET_KEY is not set. Payment features will not work."
 - Full checkout flow testing requires Stripe test mode keys and the subscriptions database table
+- Stripe API version: `2026-03-25.dahlia`
 
 ## Build & Lint
 
