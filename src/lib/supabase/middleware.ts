@@ -31,9 +31,15 @@ export async function updateSession(request: NextRequest) {
         }
     )
 
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    let user = null
+    try {
+        const { data } = await supabase.auth.getUser()
+        user = data?.user ?? null
+    } catch {
+        // getUser() can throw when no valid auth cookies are present.
+        // Treat any error as "unauthenticated".
+        user = null
+    }
 
     // Protected routes pattern
     if (request.nextUrl.pathname.startsWith('/dashboard') && !user) {
