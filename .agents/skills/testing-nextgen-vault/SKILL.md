@@ -43,16 +43,21 @@ pkill -f "next dev"; rm -f .next/dev/lock; npm run dev
 
 ## Auth Middleware
 
-The middleware at `src/lib/supabase/middleware.ts` redirects:
+**Important:** The middleware file MUST be at `src/middleware.ts` (not the project root). Next.js silently ignores `middleware.ts` at the root when the project uses a `src/` directory structure. If auth redirects stop working, check the file location first.
+
+The middleware (`src/middleware.ts` → `src/lib/supabase/middleware.ts`) redirects:
 - Unauthenticated users on `/dashboard/*` → `/login`
 - Authenticated users on `/login` or `/signup` → `/dashboard`
 
-### Known Issue: Auth Redirect May Not Work Locally
-Even with real Supabase credentials, the auth middleware may NOT redirect unauthenticated users when testing locally. The `getUser()` call appears to silently error (rather than returning `{data: {user: null}}`) when no auth cookies are present in the browser. This means dashboard pages are accessible without login locally.
+The `getUser()` call is wrapped in try-catch — any error is treated as unauthenticated. This is intentional fail-closed behavior.
 
-This behavior may differ on Vercel where the Supabase SSR client behaves differently. Verify auth redirect behavior on the production/preview deployment if auth protection is critical.
+To verify the auth redirect is working, use curl:
+```bash
+curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/dashboard
+# Should return 307 (redirect) without auth cookies
+```
 
-If you need to test dashboard pages, you can access them directly without needing to disable the middleware.
+**Note:** Next.js 16 shows a deprecation warning: `The "middleware" file convention is deprecated. Please use "proxy" instead.` The middleware still works but may need migration to the `proxy` convention in a future Next.js version.
 
 ## Vercel Preview
 
@@ -75,11 +80,12 @@ The billing page at `/dashboard/billing` shows:
 The signup form uses Zod server-side validation (`src/app/auth/actions.ts`). Password requirements:
 - Minimum 8 characters
 - At least one uppercase letter
+- At least one lowercase letter
 - At least one number
 
-**Known Issue:** Validation errors may display as raw Zod JSON objects instead of formatted user-friendly messages. The validation itself works correctly — the error display formatting may need improvement.
+Validation errors display as human-readable messages separated by ". " (e.g., "Password must be at least 8 characters. Password must contain at least one uppercase letter."). If errors appear as raw JSON, check that `parsed.error.issues.map((issue) => issue.message).join('. ')` is being used instead of `parsed.error.message`.
 
-Browser HTML5 validation (required fields, email format, minlength) fires before Zod server-side validation. To test Zod specifically, provide values that pass HTML5 validation but fail Zod (e.g., a 6-char all-lowercase password).
+Browser HTML5 validation (required fields, email format, minlength) fires before Zod server-side validation. To test Zod specifically, provide values that pass HTML5 validation but fail Zod (e.g., a 6-char all-lowercase password like "abcdef").
 
 ## Stripe Integration
 
