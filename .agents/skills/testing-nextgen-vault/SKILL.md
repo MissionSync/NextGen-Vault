@@ -1,7 +1,7 @@
 # Testing NextGen-Vault
 
 ## Overview
-NextGen-Vault is a Next.js 15 app with Supabase backend, Stripe payments, and client-side AES-256-GCM encryption. Testing requires understanding auth middleware behavior and environment variable dependencies.
+NextGen-Vault is a Next.js 16 app with Supabase backend, Stripe payments, and client-side AES-256-GCM encryption. Testing requires understanding auth middleware behavior and environment variable dependencies.
 
 ## Devin Secrets Needed
 - `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
