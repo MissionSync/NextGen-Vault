@@ -46,7 +46,8 @@ export async function POST(request: Request) {
 
         // Send email
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-        const inviteLink = `${appUrl}/login?email=${encodeURIComponent(beneficiary.email)}`;
+        // Use a simple invite path instead of exposing email in URL
+        const inviteLink = `${appUrl}/signup?invite=${beneficiaryId}`;
 
         const sender = 'Legacy Vault <onboarding@resend.dev>';
 
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
         // 3. Verify a domain at resend.com/domains
 
         const isDevelopment = process.env.NODE_ENV === 'development';
-        const verifiedEmail = 'cdobratz@pm.me'; // Your verified email
+        const verifiedEmail = process.env.RESEND_VERIFIED_EMAIL || '';
 
         let emailSent = false;
         let emailData = null;
@@ -90,7 +91,8 @@ export async function POST(request: Request) {
                 if (isDevelopment) {
                     console.warn('Invite API: Email not sent (development mode with unverified recipient). Invitation link:', inviteLink);
                 } else {
-                    return NextResponse.json({ error: 'Failed to send email: ' + emailError.message }, { status: 500 });
+                    console.error('Invite API: Email send error details:', emailError.message);
+                return NextResponse.json({ error: 'Failed to send invitation email' }, { status: 500 });
                 }
             } else {
                 emailSent = true;
@@ -108,7 +110,8 @@ export async function POST(request: Request) {
             .update({
                 invited_at: new Date().toISOString()
             })
-            .eq('id', beneficiaryId);
+            .eq('id', beneficiaryId)
+            .eq('user_id', user.id);
 
         if (updateError) {
             console.error('Invite API: Error updating beneficiary:', updateError);

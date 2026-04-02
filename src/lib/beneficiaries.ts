@@ -55,7 +55,7 @@ export async function listInviters(): Promise<{ id: string, name: string, email:
     // UNLESS we add a function to get user email by ID (admin only usually).
 
     // Let's just return the IDs and label them "Shared Vault 1", etc. or "Vault Owner <ID>"
-    return data.map((b: any) => ({
+    return data.map((b: { user_id: string }) => ({
         id: b.user_id,
         name: `Vault Owner (${b.user_id.substring(0, 8)}...)`,
         email: 'Unknown'

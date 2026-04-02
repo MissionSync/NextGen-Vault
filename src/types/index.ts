@@ -23,7 +23,7 @@ export interface ActivityLog {
     action: string;
     resource_type: string;
     resource_id: string | null;
-    metadata: any;
+    metadata: Record<string, unknown> | null;
     ip_address: string | null;
     user_agent: string | null;
     created_at: string;
