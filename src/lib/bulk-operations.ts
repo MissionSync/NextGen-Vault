@@ -94,9 +94,18 @@ export function exportFilesToCSV(files: FileMetadata[]): void {
         new Date(file.created_at).toLocaleString()
     ])
 
+    // Sanitize cells to prevent CSV formula injection (=, +, -, @, \t, \r)
+    const sanitizeCell = (cell: string): string => {
+        const sanitized = cell.replace(/"/g, '""')
+        if (/^[=+\-@\t\r]/.test(sanitized)) {
+            return `"'${sanitized}"`
+        }
+        return `"${sanitized}"`
+    }
+
     const csvContent = [
         headers.join(','),
-        ...rows.map(row => row.map(cell => `"${cell.replace(/"/g, '""')}"`).join(','))
+        ...rows.map(row => row.map(sanitizeCell).join(','))
     ].join('\n')
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })

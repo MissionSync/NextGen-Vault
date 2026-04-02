@@ -302,21 +302,14 @@ export default function StoragePage() {
                     <div className="space-y-4">
                         <div className="flex items-center justify-between p-4 border rounded-lg bg-muted/50">
                             <div>
-                                <p className="font-medium">Current Plan: Free</p>
-                                <p className="text-sm text-muted-foreground">5 GB storage limit</p>
+                                <p className="font-medium">Current Plan</p>
+                                <p className="text-sm text-muted-foreground">{quota && formatBytes(quota.limit)} storage limit</p>
                             </div>
-                            <Button variant="outline" disabled>
-                                Current Plan
-                            </Button>
-                        </div>
-                        <div className="flex items-center justify-between p-4 border rounded-lg">
-                            <div>
-                                <p className="font-medium">Pro Plan</p>
-                                <p className="text-sm text-muted-foreground">50 GB storage • Priority support</p>
-                            </div>
-                            <Button>
-                                Upgrade
-                            </Button>
+                            <a href="/dashboard/billing">
+                                <Button>
+                                    View Plans
+                                </Button>
+                            </a>
                         </div>
                     </div>
                 </CardContent>

@@ -68,7 +68,7 @@ export default function ActivityPage() {
     const exportToCSV = () => {
         const headers = ['Date', 'Action', 'Resource Type', 'Description']
         const rows = filteredLogs.map(log => {
-            const meta = log.metadata || {}
+            const meta = (log.metadata || {}) as Record<string, string>
             let description = ''
 
             switch (log.action) {
@@ -127,7 +127,7 @@ export default function ActivityPage() {
     }
 
     const getDescription = (log: ActivityLog) => {
-        const meta = log.metadata || {}
+        const meta = (log.metadata || {}) as Record<string, string>
 
         switch (log.action) {
             case 'upload':

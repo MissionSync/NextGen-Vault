@@ -41,8 +41,6 @@ export default function MemoriesPage() {
     const [isAddPasswordOpen, setIsAddPasswordOpen] = useState(false)
     const [isUploadMediaOpen, setIsUploadMediaOpen] = useState(false)
 
-    const supabase = createClient()
-
     useEffect(() => {
         loadData()
     }, [])
@@ -50,6 +48,7 @@ export default function MemoriesPage() {
     const loadData = async () => {
         setIsLoading(true)
         try {
+            const supabase = createClient()
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) return
 
@@ -85,6 +84,7 @@ export default function MemoriesPage() {
         const form = e.currentTarget
 
         try {
+            const supabase = createClient()
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) throw new Error('Not authenticated')
 
@@ -114,6 +114,7 @@ export default function MemoriesPage() {
         if (!confirm('Are you sure you want to delete this password?')) return
 
         try {
+            const supabase = createClient()
             const { error } = await supabase.from('passwords').delete().eq('id', id)
             if (error) throw error
 

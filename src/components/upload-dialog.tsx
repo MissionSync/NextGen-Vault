@@ -61,7 +61,6 @@ export function UploadDialog({ onUploadComplete, children }: UploadDialogProps) 
                 await uploadFile(file, {
                     description,
                     category,
-                    ownerId: targetVaultId === 'self' ? undefined : targetVaultId,
                     onProgress: (progress: number) => {
                         setUploadProgress(prev => ({ ...prev, [file.name]: progress }))
                     }

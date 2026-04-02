@@ -80,12 +80,27 @@ export async function getStorageStats(): Promise<StorageStats> {
 }
 
 /**
- * Get storage quota information
- * For now, using a default 5GB limit. This can be made dynamic based on user plan.
+ * Get storage quota information based on the user's subscription plan
  */
 export async function getStorageQuota(): Promise<StorageQuota> {
+    const supabase = createClient()
     const stats = await getStorageStats()
-    const limit = 5 * 1024 * 1024 * 1024 // 5GB in bytes
+
+    // Try to get the user's subscription to determine storage limit
+    let limit = 5 * 1024 * 1024 * 1024 // Default: 5GB (free plan)
+
+    try {
+        const { data: subscription } = await supabase
+            .from('subscriptions')
+            .select('storage_limit_bytes')
+            .single()
+
+        if (subscription?.storage_limit_bytes) {
+            limit = subscription.storage_limit_bytes
+        }
+    } catch {
+        // Use default if subscriptions table doesn't exist yet
+    }
 
     return {
         used: stats.totalSize,

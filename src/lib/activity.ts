@@ -9,7 +9,7 @@ export async function logActivity(
     action: string,
     resourceType: string,
     resourceId?: string,
-    metadata?: any,
+    metadata?: Record<string, unknown>,
     supabaseClient?: SupabaseClient
 ) {
     const supabase = supabaseClient || createClient()

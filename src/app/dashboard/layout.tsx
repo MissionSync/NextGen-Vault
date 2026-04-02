@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, FolderLock, Heart, Settings, LogOut, Menu, Users, Activity, HardDrive } from 'lucide-react'
+import { LayoutDashboard, FolderLock, Heart, Settings, LogOut, Menu, Users, Activity, HardDrive, CreditCard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -23,6 +23,7 @@ const navItems = [
     { href: '/dashboard/memories', label: 'Memories', icon: Heart },
     { href: '/dashboard/activity', label: 'Activity', icon: Activity },
     { href: '/dashboard/storage', label: 'Storage', icon: HardDrive },
+    { href: '/dashboard/billing', label: 'Billing', icon: CreditCard },
     { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ]
 

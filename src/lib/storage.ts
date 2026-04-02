@@ -6,7 +6,6 @@ export interface UploadOptions {
     description?: string
     category?: string
     onProgress?: (progress: number) => void
-    ownerId?: string // The user_id who will own this file
 }
 
 export interface FileMetadata {
@@ -69,12 +68,9 @@ export async function uploadFile(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) throw new Error('User not authenticated')
 
-    // Determine file owner (defaults to current user)
-    const fileOwnerId = options.ownerId || user.id
-
     // Store file metadata in database
     const dbMetadata = {
-        user_id: fileOwnerId,
+        user_id: user.id,
         file_name: file.name,
         file_size: file.size,
         mime_type: file.type,
