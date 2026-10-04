@@ -19,18 +19,22 @@ CREATE INDEX IF NOT EXISTS idx_passwords_category ON passwords(category);
 -- Row Level Security
 ALTER TABLE passwords ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view their own passwords" ON passwords;
 CREATE POLICY "Users can view their own passwords"
     ON passwords FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own passwords" ON passwords;
 CREATE POLICY "Users can insert their own passwords"
     ON passwords FOR INSERT
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update their own passwords" ON passwords;
 CREATE POLICY "Users can update their own passwords"
     ON passwords FOR UPDATE
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete their own passwords" ON passwords;
 CREATE POLICY "Users can delete their own passwords"
     ON passwords FOR DELETE
     USING (auth.uid() = user_id);

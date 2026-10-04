@@ -38,10 +38,12 @@ ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
 
 -- RLS Policies for subscriptions
+DROP POLICY IF EXISTS "Users can view their own subscription" ON subscriptions;
 CREATE POLICY "Users can view their own subscription"
     ON subscriptions FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Service role can manage subscriptions" ON subscriptions;
 CREATE POLICY "Service role can manage subscriptions"
     ON subscriptions FOR ALL
     TO service_role
@@ -49,10 +51,12 @@ CREATE POLICY "Service role can manage subscriptions"
     WITH CHECK (true);
 
 -- RLS Policies for payments
+DROP POLICY IF EXISTS "Users can view their own payments" ON payments;
 CREATE POLICY "Users can view their own payments"
     ON payments FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Service role can manage payments" ON payments;
 CREATE POLICY "Service role can manage payments"
     ON payments FOR ALL
     TO service_role
