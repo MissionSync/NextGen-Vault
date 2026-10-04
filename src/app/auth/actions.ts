@@ -1,8 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { isObfuscatedExistingUser, messageForAuthError, signupPasswordSchema } from '@/lib/auth/credentials'
+import { acceptBeneficiaryInvite } from '@/lib/vault/invites'
+import { isInviteToken } from '@/lib/vault/tokens'
 import { z } from 'zod'
 
 const loginSchema = z.object({
@@ -12,11 +16,7 @@ const loginSchema = z.object({
 
 const signupSchema = z.object({
     email: z.string().email('Invalid email address'),
-    password: z.string()
-        .min(8, 'Password must be at least 8 characters')
-        .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-        .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-        .regex(/[0-9]/, 'Password must contain at least one number'),
+    password: signupPasswordSchema,
     fullName: z.string().min(1, 'Full name is required').max(100, 'Full name is too long'),
 })
 
@@ -39,7 +39,21 @@ export async function login(formData: FormData) {
     })
 
     if (error) {
-        return { error: 'Invalid email or password' }
+        console.error('Supabase SignIn Error:', error.code, error.message)
+        return { error: messageForAuthError(error, 'login') }
+    }
+
+    const inviteToken = formData.get('inviteToken')
+    if (isInviteToken(inviteToken)) {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+            try {
+                await acceptBeneficiaryInvite(supabase, inviteToken, user.id)
+            } catch {
+                revalidatePath('/', 'layout')
+                redirect('/dashboard?invite=invalid')
+            }
+        }
     }
 
     revalidatePath('/', 'layout')
@@ -60,10 +74,12 @@ export async function signup(formData: FormData) {
         return { error: messages.join('. ') }
     }
 
-    const { error } = await supabase.auth.signUp({
+    const origin = await requestOrigin()
+    const { data, error } = await supabase.auth.signUp({
         email: parsed.data.email,
         password: parsed.data.password,
         options: {
+            emailRedirectTo: origin ? `${origin}/auth/callback` : undefined,
             data: {
                 full_name: parsed.data.fullName,
             },
@@ -71,12 +87,49 @@ export async function signup(formData: FormData) {
     })
 
     if (error) {
-        console.error('Supabase SignUp Error:', error)
-        return { error: 'Failed to create account. Please try again.' }
+        console.error('Supabase SignUp Error:', error.code, error.message)
+        return { error: messageForAuthError(error, 'signup') }
+    }
+
+    if (isObfuscatedExistingUser(data.user?.identities)) {
+        return {
+            error: 'An account with this email already exists. Sign in with that password. Confirm the email first if you have not opened the verification link.',
+        }
+    }
+
+    const inviteToken = formData.get('inviteToken')
+    if (isInviteToken(inviteToken) && data.user) {
+        try {
+            await acceptBeneficiaryInvite(supabase, inviteToken, data.user.id)
+        } catch {
+            if (data.session) {
+                revalidatePath('/', 'layout')
+                redirect('/dashboard?invite=invalid')
+            }
+            revalidatePath('/', 'layout')
+            return {
+                success: true,
+                inviteError: 'Account created, but the invitation could not be accepted. Use the email address that received the invite.',
+            }
+        }
+    }
+
+    if (data.session) {
+        revalidatePath('/', 'layout')
+        redirect('/dashboard')
     }
 
     revalidatePath('/', 'layout')
-    return { success: true }
+    return { success: true, inviteError: undefined }
+}
+
+async function requestOrigin(): Promise<string | null> {
+    const headerStore = await headers()
+    const host = headerStore.get('x-forwarded-host') ?? headerStore.get('host')
+    if (!host) return null
+    const forwardedProto = headerStore.get('x-forwarded-proto')
+    const proto = forwardedProto ?? (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https')
+    return `${proto}://${host}`
 }
 
 export async function logout() {

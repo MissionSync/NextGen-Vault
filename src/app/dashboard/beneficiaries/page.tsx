@@ -1,10 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { listBeneficiaries, deleteBeneficiary } from '@/lib/beneficiaries'
+import { listBeneficiaries, deleteBeneficiary } from '@/app/vault/sharing'
 import { Beneficiary } from '@/types'
 import { AddBeneficiaryDialog } from '@/components/add-beneficiary-dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
     Users,
@@ -108,9 +108,7 @@ export default function BeneficiariesPage() {
                     <p className="text-muted-foreground">Manage trusted contacts who can access your vault.</p>
                 </div>
                 <AddBeneficiaryDialog onSuccess={() => setRefreshKey(prev => prev + 1)}>
-                    <Button>
-                        <UserPlus className="mr-2 h-4 w-4" /> Add Beneficiary
-                    </Button>
+                    <UserPlus className="mr-2 h-4 w-4" /> Add Beneficiary
                 </AddBeneficiaryDialog>
             </div>
 
@@ -132,7 +130,7 @@ export default function BeneficiariesPage() {
                         Add trusted family members or friends who should have access to your vault in case of emergency.
                     </p>
                     <AddBeneficiaryDialog onSuccess={() => setRefreshKey(prev => prev + 1)}>
-                        <Button>Add Beneficiary</Button>
+                        Add Beneficiary
                     </AddBeneficiaryDialog>
                 </div>
             ) : (
@@ -153,10 +151,8 @@ export default function BeneficiariesPage() {
                                         </div>
                                     </div>
                                     <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" size="icon" className="h-8 w-8 -mt-1 -mr-2">
-                                                <MoreVertical className="h-4 w-4" />
-                                            </Button>
+                                        <DropdownMenuTrigger className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'h-8 w-8 -mt-1 -mr-2' })}>
+                                            <MoreVertical className="h-4 w-4" />
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent align="end">
                                             <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => handleDelete(beneficiary.id)}>

@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { signup } from '@/app/auth/actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,9 +10,12 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { FolderLock, Loader2, CheckCircle2 } from 'lucide-react'
 
-export default function SignupPage() {
+function SignupForm() {
+    const searchParams = useSearchParams()
+    const inviteToken = searchParams.get('invite') || ''
     const [isLoading, setIsLoading] = useState(false)
     const [isSuccess, setIsSuccess] = useState(false)
+    const [inviteError, setInviteError] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
     const handleSubmit = async (formData: FormData) => {
@@ -22,6 +26,7 @@ export default function SignupPage() {
             if (result?.error) {
                 setError(result.error)
             } else if (result?.success) {
+                setInviteError(result.inviteError || null)
                 setIsSuccess(true)
             }
         } catch (error) {
@@ -44,13 +49,18 @@ export default function SignupPage() {
                         </div>
                         <CardTitle className="text-2xl font-bold">Check your email</CardTitle>
                         <CardDescription>
-                            We&apos;ve sent you a verification link. Please check your inbox to verify your account.
+                            We&apos;ve sent you a verification link. Sign-in stays on the login page until you open that link.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <p className="text-sm text-muted-foreground">
-                            Once verified, you can sign in to your account.
+                            Open the message, then sign in with the same email and password. Check spam if it does not arrive. If mail is not configured, confirm the user in the Supabase dashboard under Authentication, then Users.
                         </p>
+                        {inviteError && (
+                            <p className="mt-4 text-sm text-amber-700 dark:text-amber-400">
+                                {inviteError}
+                            </p>
+                        )}
                     </CardContent>
                     <CardFooter className="justify-center">
                         <Button asChild variant="outline">
@@ -83,6 +93,12 @@ export default function SignupPage() {
                         </div>
                     )}
                     <form action={handleSubmit} className="space-y-4">
+                        {inviteToken && <input type="hidden" name="inviteToken" value={inviteToken} />}
+                        {inviteToken && (
+                            <p className="text-sm text-muted-foreground">
+                                This signup accepts one vault invitation. Use the email address that received it.
+                            </p>
+                        )}
                         <div className="space-y-2">
                             <Label htmlFor="fullName">Full Name</Label>
                             <Input
@@ -112,10 +128,10 @@ export default function SignupPage() {
                                 type="password"
                                 required
                                 disabled={isLoading}
-                                minLength={6}
+                                minLength={10}
                             />
                             <p className="text-xs text-muted-foreground">
-                                Must be at least 6 characters long
+                                At least 10 characters, with an uppercase letter, a lowercase letter, a number, and a symbol.
                             </p>
                         </div>
                         <Button type="submit" className="w-full" disabled={isLoading}>
@@ -133,12 +149,20 @@ export default function SignupPage() {
                 <CardFooter className="flex flex-col space-y-4 text-center">
                     <div className="text-sm text-muted-foreground">
                         Already have an account?{' '}
-                        <Link href="/login" className="text-primary hover:underline font-medium">
+                        <Link href={inviteToken ? `/login?invite=${encodeURIComponent(inviteToken)}` : '/login'} className="text-primary hover:underline font-medium">
                             Sign in
                         </Link>
                     </div>
                 </CardFooter>
             </Card>
         </div>
+    )
+}
+
+export default function SignupPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen" />}>
+            <SignupForm />
+        </Suspense>
     )
 }

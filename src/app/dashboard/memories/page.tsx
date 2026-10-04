@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { Button } from '@/components/ui/button'
+import { listFiles } from '@/app/vault/files'
+import { addPassword, deletePassword, listPasswords } from '@/app/vault/passwords'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,9 +18,9 @@ interface Password {
     title: string
     username: string
     password: string
-    url?: string
+    url?: string | null
     category: 'social_media' | 'general'
-    notes?: string
+    notes?: string | null
     created_at: string
 }
 
@@ -28,8 +29,7 @@ interface Media {
     file_name: string
     file_size: number
     mime_type: string
-    storage_path: string
-    description?: string
+    description?: string | null
     created_at: string
 }
 
@@ -39,7 +39,6 @@ export default function MemoriesPage() {
     const [isLoading, setIsLoading] = useState(true)
     const [showPassword, setShowPassword] = useState<Record<string, boolean>>({})
     const [isAddPasswordOpen, setIsAddPasswordOpen] = useState(false)
-    const [isUploadMediaOpen, setIsUploadMediaOpen] = useState(false)
 
     useEffect(() => {
         loadData()
@@ -48,28 +47,12 @@ export default function MemoriesPage() {
     const loadData = async () => {
         setIsLoading(true)
         try {
-            const supabase = createClient()
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) return
-
-            // Load passwords from database (we'll create this table)
-            const { data: passwordData } = await supabase
-                .from('passwords')
-                .select('*')
-                .eq('user_id', user.id)
-                .order('created_at', { ascending: false })
-
-            if (passwordData) setPasswords(passwordData)
-
-            // Load media files (photos/videos)
-            const { data: mediaData } = await supabase
-                .from('files')
-                .select('*')
-                .eq('user_id', user.id)
-                .in('category', ['photos', 'videos'])
-                .order('created_at', { ascending: false })
-
-            if (mediaData) setMedia(mediaData)
+            const [passwordData, files] = await Promise.all([
+                listPasswords(),
+                listFiles(),
+            ])
+            setPasswords(passwordData)
+            setMedia(files.filter((file) => file.category === 'photos' || file.category === 'videos'))
         } catch (error) {
             console.error('Error loading memories:', error)
             toast.error('Failed to load memories')
@@ -84,21 +67,14 @@ export default function MemoriesPage() {
         const form = e.currentTarget
 
         try {
-            const supabase = createClient()
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error('Not authenticated')
-
-            const { error } = await supabase.from('passwords').insert({
-                user_id: user.id,
-                title: formData.get('title'),
-                username: formData.get('username'),
-                password: formData.get('password'),
-                url: formData.get('url'),
-                category: formData.get('category'),
-                notes: formData.get('notes'),
+            await addPassword({
+                title: String(formData.get('title') || ''),
+                username: String(formData.get('username') || ''),
+                password: String(formData.get('password') || ''),
+                url: String(formData.get('url') || ''),
+                category: formData.get('category') === 'social_media' ? 'social_media' : 'general',
+                notes: String(formData.get('notes') || ''),
             })
-
-            if (error) throw error
 
             toast.success('Password saved successfully')
             form?.reset()
@@ -114,9 +90,7 @@ export default function MemoriesPage() {
         if (!confirm('Are you sure you want to delete this password?')) return
 
         try {
-            const supabase = createClient()
-            const { error } = await supabase.from('passwords').delete().eq('id', id)
-            if (error) throw error
+            await deletePassword(id)
 
             toast.success('Password deleted')
             loadData()
@@ -172,11 +146,9 @@ export default function MemoriesPage() {
                             {socialMediaPasswords.length} social media account{socialMediaPasswords.length !== 1 ? 's' : ''} saved
                         </p>
                         <Dialog open={isAddPasswordOpen} onOpenChange={setIsAddPasswordOpen}>
-                            <DialogTrigger asChild>
-                                <Button>
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    Add Social Media Login
-                                </Button>
+                            <DialogTrigger className={buttonVariants()}>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Add Social Media Login
                             </DialogTrigger>
                             <DialogContent>
                                 <DialogHeader>
@@ -302,11 +274,9 @@ export default function MemoriesPage() {
                             {generalPasswords.length} password{generalPasswords.length !== 1 ? 's' : ''} saved
                         </p>
                         <Dialog>
-                            <DialogTrigger asChild>
-                                <Button>
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    Add Password
-                                </Button>
+                            <DialogTrigger className={buttonVariants()}>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Add Password
                             </DialogTrigger>
                             <DialogContent>
                                 <DialogHeader>

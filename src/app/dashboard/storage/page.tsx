@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { getStorageStats, getStorageQuota, getCleanupSuggestions, formatBytes } from '@/lib/storage-analytics'
+import { getStorageOverview } from '@/app/vault/storage'
+import { formatBytes } from '@/lib/format'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -62,14 +63,10 @@ export default function StoragePage() {
     const loadStorageData = async () => {
         try {
             setLoading(true)
-            const [statsData, quotaData, suggestionsData] = await Promise.all([
-                getStorageStats(),
-                getStorageQuota(),
-                getCleanupSuggestions()
-            ])
-            setStats(statsData)
-            setQuota(quotaData)
-            setSuggestions(suggestionsData)
+            const overview = await getStorageOverview()
+            setStats(overview.stats)
+            setQuota(overview.quota)
+            setSuggestions(overview.suggestions)
         } catch (error) {
             console.error('Failed to load storage data:', error)
         } finally {

@@ -1,7 +1,7 @@
 # Testing NextGen-Vault
 
 ## Overview
-NextGen-Vault is a Next.js 16 app with Supabase backend, Stripe payments, and client-side AES-256-GCM encryption. Testing requires understanding auth middleware behavior and environment variable dependencies.
+NextGen-Vault is a Next.js 16 app with Supabase backend, Stripe payments, and server-side AES-256-GCM encryption. The browser does not query vault tables or storage. Testing requires understanding auth middleware behavior and environment variable dependencies.
 
 ## Devin Secrets Needed
 - `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
@@ -12,6 +12,7 @@ NextGen-Vault is a Next.js 16 app with Supabase backend, Stripe payments, and cl
 - `STRIPE_PRO_MONTHLY_PRICE_ID` — Stripe Price ID for $9.99/mo plan
 - `STRIPE_PRO_LIFETIME_PRICE_ID` — Stripe Price ID for $59 lifetime plan
 - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — Stripe publishable key
+- `VAULT_ENCRYPTION_KEY` — 32-byte base64 key used only on the server to wrap file keys and encrypt Memories passwords
 
 ## Running Locally
 
@@ -77,15 +78,18 @@ The billing page at `/dashboard/billing` shows:
 
 ## Signup Form Validation
 
-The signup form uses Zod server-side validation (`src/app/auth/actions.ts`). Password requirements:
-- Minimum 8 characters
+The signup form uses Zod server-side validation (`src/lib/auth/credentials.ts`, applied in `src/app/auth/actions.ts`). Password requirements match Supabase’s strong-password policy:
+- Minimum 10 characters
 - At least one uppercase letter
 - At least one lowercase letter
 - At least one number
+- At least one symbol (for example `!` or `#`)
 
-Validation errors display as human-readable messages separated by ". " (e.g., "Password must be at least 8 characters. Password must contain at least one uppercase letter."). If errors appear as raw JSON, check that `parsed.error.issues.map((issue) => issue.message).join('. ')` is being used instead of `parsed.error.message`.
+Validation errors display as human-readable messages separated by ". " (e.g., "Password must be at least 10 characters. Password must contain at least one uppercase letter."). If errors appear as raw JSON, check that `parsed.error.issues.map((issue) => issue.message).join('. ')` is being used instead of `parsed.error.message`.
 
-Browser HTML5 validation (required fields, email format, minlength) fires before Zod server-side validation. To test Zod specifically, provide values that pass HTML5 validation but fail Zod (e.g., a 6-char all-lowercase password like "abcdef").
+Browser HTML5 validation (required fields, email format, minlength) fires before Zod server-side validation. To test Zod specifically, provide a value that passes HTML5 validation but fails Zod (for example, 10 lowercase letters such as "abcdefghij").
+
+Login and signup map Supabase `email_not_confirmed` to a confirmation message and `weak_password` to the password rule. Other login failures stay "Invalid email or password". A successful signup with no session shows the check-email screen; a session redirects to `/dashboard`.
 
 ## Stripe Integration
 

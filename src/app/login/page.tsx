@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 function LoginForm() {
     const searchParams = useSearchParams()
     const emailParam = searchParams.get('email')
+    const inviteToken = searchParams.get('invite') || ''
     const [isLoading, setIsLoading] = useState(false)
 
     const handleSubmit = async (formData: FormData) => {
@@ -46,6 +47,12 @@ function LoginForm() {
             </CardHeader>
             <CardContent>
                 <form action={handleSubmit} className="space-y-4">
+                    {inviteToken && <input type="hidden" name="inviteToken" value={inviteToken} />}
+                    {inviteToken && (
+                        <p className="text-sm text-muted-foreground">
+                            Sign in with the email address that received the vault invitation.
+                        </p>
+                    )}
                     <div className="space-y-2">
                         <Label htmlFor="email">Email</Label>
                         <Input
@@ -91,7 +98,7 @@ function LoginForm() {
             <CardFooter className="flex flex-col space-y-4 text-center">
                 <div className="text-sm text-muted-foreground">
                     Don&apos;t have an account?{' '}
-                    <Link href="/signup" className="text-primary hover:underline font-medium">
+                        <Link href={inviteToken ? `/signup?invite=${encodeURIComponent(inviteToken)}` : '/signup'} className="text-primary hover:underline font-medium">
                         Create one
                     </Link>
                 </div>

@@ -1,31 +1,53 @@
--- Storage Bucket Policies for Development (No Auth Required)
--- Run this in Supabase SQL Editor
+-- Private vault-files policies. Object names are {userId}/{fileId}.
+-- The first folder must be the authenticated user's id.
+-- Run this after creating the vault-files bucket. Do not add public policies.
 
--- Allow anyone to upload to vault-files bucket
-CREATE POLICY "Dev: Allow all uploads"
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('vault-files', 'vault-files', false)
+ON CONFLICT (id) DO UPDATE SET public = false;
+
+DROP POLICY IF EXISTS "Dev: Allow all uploads" ON storage.objects;
+DROP POLICY IF EXISTS "Dev: Allow all downloads" ON storage.objects;
+DROP POLICY IF EXISTS "Dev: Allow all deletes" ON storage.objects;
+
+DROP POLICY IF EXISTS "Users can upload their own files" ON storage.objects;
+CREATE POLICY "Users can upload their own files"
 ON storage.objects FOR INSERT
-TO public
-WITH CHECK (bucket_id = 'vault-files');
+TO authenticated
+WITH CHECK (
+  bucket_id = 'vault-files' AND
+  auth.uid()::text = (storage.foldername(name))[1]
+);
 
--- Allow anyone to download from vault-files bucket
-CREATE POLICY "Dev: Allow all downloads"
+DROP POLICY IF EXISTS "Users can view their own files" ON storage.objects;
+CREATE POLICY "Users can view their own files"
 ON storage.objects FOR SELECT
-TO public
-USING (bucket_id = 'vault-files');
+TO authenticated
+USING (
+  bucket_id = 'vault-files' AND
+  auth.uid()::text = (storage.foldername(name))[1]
+);
 
--- Allow anyone to delete from vault-files bucket
-CREATE POLICY "Dev: Allow all deletes"
+DROP POLICY IF EXISTS "Users can delete their own files" ON storage.objects;
+CREATE POLICY "Users can delete their own files"
 ON storage.objects FOR DELETE
-TO public
-USING (bucket_id = 'vault-files');
+TO authenticated
+USING (
+  bucket_id = 'vault-files' AND
+  auth.uid()::text = (storage.foldername(name))[1]
+);
 
--- NOTE: These are permissive policies for DEVELOPMENT ONLY!
--- When you implement auth, replace these with user-specific policies like:
--- 
--- CREATE POLICY "Users can upload their own files"
--- ON storage.objects FOR INSERT
--- TO authenticated
--- WITH CHECK (
---   bucket_id = 'vault-files' AND 
---   auth.uid()::text = (storage.foldername(name))[1]
--- );
+-- A beneficiary with a vault grant may download ciphertext for that owner only.
+-- The file key is wrapped by the application server, so the object alone is not readable.
+DROP POLICY IF EXISTS "Grantees can download granted objects" ON storage.objects;
+CREATE POLICY "Grantees can download granted objects"
+ON storage.objects FOR SELECT
+TO authenticated
+USING (
+  bucket_id = 'vault-files' AND
+  EXISTS (
+    SELECT 1 FROM public.vault_access_grants g
+    WHERE g.grantee_user_id = auth.uid()
+      AND g.owner_id::text = (storage.foldername(name))[1]
+  )
+);

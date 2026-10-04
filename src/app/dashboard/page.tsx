@@ -7,25 +7,18 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { FileText, Image as ImageIcon, Key, Plus, ShieldCheck, Download, Trash2, Loader2 } from 'lucide-react'
 import { UploadDialog } from '@/components/upload-dialog'
 import { useState, useEffect } from 'react'
-import { listFiles, downloadFile, deleteFile, type FileMetadata } from '@/lib/storage'
-import { createClient } from '@/lib/supabase/client'
-
-interface Beneficiary {
-    id: string
-    name: string
-    email: string
-    relation?: string
-    status: string
-}
+import { listFiles, downloadFile, deleteFile } from '@/app/vault/files'
+import { listBeneficiaries } from '@/app/vault/sharing'
+import { base64ToBlob } from '@/lib/export-files'
+import type { VaultFile } from '@/types/vault'
+import type { Beneficiary } from '@/types'
 
 export default function DashboardPage() {
-    const [files, setFiles] = useState<FileMetadata[]>([])
+    const [files, setFiles] = useState<VaultFile[]>([])
     const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([])
     const [loading, setLoading] = useState(true)
     const [downloading, setDownloading] = useState<string | null>(null)
     const [refreshKey, setRefreshKey] = useState(0)
-
-    const supabase = createClient()
 
     useEffect(() => {
         loadFiles()
@@ -46,18 +39,8 @@ export default function DashboardPage() {
 
     const loadBeneficiaries = async () => {
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) return
-
-            const { data, error } = await supabase
-                .from('beneficiaries')
-                .select('*')
-                .eq('user_id', user.id)
-                .order('created_at', { ascending: false })
-                .limit(3)
-
-            if (error) throw error
-            setBeneficiaries(data || [])
+            const data = await listBeneficiaries()
+            setBeneficiaries(data.slice(0, 3))
         } catch (error) {
             console.error('Failed to load beneficiaries:', error)
         }
@@ -67,16 +50,17 @@ export default function DashboardPage() {
         setRefreshKey(prev => prev + 1)
     }
 
-    const handleDownload = async (file: FileMetadata) => {
+    const handleDownload = async (file: VaultFile) => {
         try {
             setDownloading(file.id)
-            const blob = await downloadFile(file.id)
+            const result = await downloadFile(file.id)
+            const blob = base64ToBlob(result.dataBase64, result.mimeType)
 
             // Create download link
             const url = window.URL.createObjectURL(blob)
             const a = document.createElement('a')
             a.href = url
-            a.download = file.file_name
+            a.download = result.fileName
             document.body.appendChild(a)
             a.click()
             window.URL.revokeObjectURL(url)
@@ -129,9 +113,7 @@ export default function DashboardPage() {
                 <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
                 <div className="flex items-center gap-2">
                     <UploadDialog onUploadComplete={handleUploadComplete}>
-                        <Button>
-                            <Plus className="mr-2 h-4 w-4" /> New Upload
-                        </Button>
+                        <Plus className="mr-2 h-4 w-4" /> New Upload
                     </UploadDialog>
                 </div>
             </div>

@@ -66,10 +66,14 @@ Go to **SQL Editor** and run these files in order from `database/`:
 
 1. `supabase-schema.sql` - Core tables
    (files, beneficiaries, file_permissions, activity_log)
-2. `beneficiary-updates.sql` - Legacy settings and beneficiary linking
+2. `beneficiary-updates.sql` - Legacy settings, invite tokens, and grants
 3. `passwords-schema.sql` - Memories/passwords feature
-4. `fix-signup-trigger.sql` - Signup trigger for beneficiary linking
-5. `storage-policies.sql` - Storage bucket RLS policies
+4. `subscriptions-schema.sql` - Plan storage limits
+5. `fix-signup-trigger.sql` - Single-use invite acceptance
+6. `storage-policies.sql` - Private bucket policies for `{userId}/{fileId}`
+7. `restore-security.sql` - Re-enable RLS and hide key columns
+
+Do not disable row-level security. `VAULT_ENCRYPTION_KEY` must be a 32-byte base64 key and stays on the server.
 
 ### 1.3 Create Storage Bucket
 

@@ -119,42 +119,19 @@ If this fails, your credentials are wrong.
 - Public: **NO**
 - **Create**
 
-#### 1B. Disable RLS on Storage Bucket
-- Click `vault-files` bucket
-- **Policies** tab
-- **Disable RLS** toggle
+#### 1B. Keep the bucket private
+- Click `vault-files`
+- Leave row-level security enabled
+- Run `database/storage-policies.sql` so only `{userId}/{fileId}` objects are allowed
 
 #### 1C. Run Database Schema
 - Supabase → **SQL Editor** → **New Query**
-- Copy/paste **entire** `supabase-schema.sql`
-- **Run**
-- Should see: "Success. No rows returned"
+- Run the SQL files listed in the README, ending with `database/restore-security.sql`
+- Do not disable row-level security and do not make `user_id` nullable
 
-### Phase 2: Disable RLS for Testing
+### Phase 2: Confirm server encryption
 
-**Now run this simplified script in SQL Editor:**
-
-```sql
--- Simple script to disable RLS for testing
--- Run in Supabase SQL Editor
-
--- Only run if tables exist! Check with Table Editor first.
-
--- Make user_id nullable
-ALTER TABLE files ALTER COLUMN user_id DROP NOT NULL;
-ALTER TABLE beneficiaries ALTER COLUMN user_id DROP NOT NULL;
-ALTER TABLE activity_log ALTER COLUMN user_id DROP NOT NULL;
-
--- Disable RLS
-ALTER TABLE files DISABLE ROW LEVEL SECURITY;
-ALTER TABLE beneficiaries DISABLE ROW LEVEL SECURITY;
-ALTER TABLE file_permissions DISABLE ROW LEVEL SECURITY;
-ALTER TABLE activity_log DISABLE ROW LEVEL SECURITY;
-
--- Done!
-```
-
-**Note:** The storage bucket policies are NO LONGER NEEDED if you disabled RLS on the bucket!
+Set `VAULT_ENCRYPTION_KEY` to a 32-byte base64 value. Uploads, downloads, and Memories passwords go through server actions. The browser does not query vault tables.
 
 ### Phase 3: Verify & Test
 
@@ -197,12 +174,13 @@ npm run dev
 
 ### Error: "new row violates row-level security policy"
 **Causes:**
-- RLS still enabled on bucket or tables
+- The object path is not `{userId}/{fileId}`
+- Storage policies were not applied
 
 **Fix:**
-1. Disable RLS on storage bucket
-2. Run the Phase 2 SQL script above
-3. Refresh browser
+1. Keep row-level security enabled
+2. Run `database/restore-security.sql`
+3. Upload again through the app. The server writes `{userId}/{fileId}`
 
 ### Error: "relation 'files' does not exist"
 **Causes:**
@@ -230,9 +208,9 @@ npm run dev
 After completing all steps:
 
 **Supabase Dashboard:**
-- ✅ Storage bucket `vault-files` exists (RLS disabled)
+- ✅ Storage bucket `vault-files` exists and is private
 - ✅ Tables exist: files, beneficiaries, file_permissions, activity_log
-- ✅ RLS disabled on all tables
+- ✅ Row-level security is enabled on vault tables
 
 **Local Environment:**
 - ✅ `.env.local` has valid Supabase credentials

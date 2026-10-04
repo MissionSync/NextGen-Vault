@@ -1,14 +1,13 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Upload, FileIcon, X, Loader2 } from 'lucide-react'
 import { useDropzone } from 'react-dropzone'
-import { listInviters } from '@/lib/beneficiaries'
-import { uploadFile } from '@/lib/storage'
+import { uploadFile } from '@/app/vault/files'
 
 interface UploadDialogProps {
     onUploadComplete?: () => void
@@ -24,19 +23,6 @@ export function UploadDialog({ onUploadComplete, children }: UploadDialogProps) 
     const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({})
     const [description, setDescription] = useState('')
     const [category, setCategory] = useState('documents')
-
-    // Vault selection
-    const [targetVaultId, setTargetVaultId] = useState<string>('self')
-    const [availableVaults, setAvailableVaults] = useState<{ id: string, name: string }[]>([])
-
-    // Load available vaults when dialog opens
-    useEffect(() => {
-        if (open) {
-            listInviters().then(inviters => {
-                setAvailableVaults(inviters)
-            })
-        }
-    }, [open])
 
     const onDrop = useCallback((acceptedFiles: File[]) => {
         setFiles(prev => [...prev, ...acceptedFiles])
@@ -58,13 +44,12 @@ export function UploadDialog({ onUploadComplete, children }: UploadDialogProps) 
 
         try {
             for (const file of files) {
-                await uploadFile(file, {
-                    description,
-                    category,
-                    onProgress: (progress: number) => {
-                        setUploadProgress(prev => ({ ...prev, [file.name]: progress }))
-                    }
-                })
+                const body = new FormData()
+                body.set('file', file)
+                body.set('description', description)
+                body.set('category', category)
+                await uploadFile(body)
+                setUploadProgress(prev => ({ ...prev, [file.name]: 100 }))
             }
 
             // Reset state
@@ -78,7 +63,7 @@ export function UploadDialog({ onUploadComplete, children }: UploadDialogProps) 
             onUploadComplete?.()
         } catch (error) {
             console.error('Upload error:', error)
-            alert('Failed to upload files. Please try again.')
+            alert(error instanceof Error ? error.message : 'Failed to upload files. Please try again.')
         } finally {
             setUploading(false)
         }
@@ -94,14 +79,14 @@ export function UploadDialog({ onUploadComplete, children }: UploadDialogProps) 
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                {children || <Button>Upload Files</Button>}
+            <DialogTrigger className={buttonVariants()}>
+                {children || 'Upload Files'}
             </DialogTrigger>
             <DialogContent className="sm:max-w-[600px]">
                 <DialogHeader>
                     <DialogTitle>Upload to Vault</DialogTitle>
                     <DialogDescription>
-                        Securely upload your files. All files are encrypted before storage.
+                        Files are encrypted on the server before they are stored. Encryption keys are not sent to the browser.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -127,7 +112,7 @@ export function UploadDialog({ onUploadComplete, children }: UploadDialogProps) 
                                     Drag & drop files here, or click to select
                                 </p>
                                 <p className="text-xs text-muted-foreground">
-                                    All file types are supported
+                                    Documents, photos, video, audio, and archives up to 50 MB
                                 </p>
                             </>
                         )}
@@ -174,26 +159,6 @@ export function UploadDialog({ onUploadComplete, children }: UploadDialogProps) 
 
                     {/* Metadata */}
                     <div className="space-y-3">
-                        {availableVaults.length > 0 && (
-                            <div className="space-y-2">
-                                <Label htmlFor="vault">Upload To</Label>
-                                <select
-                                    id="vault"
-                                    value={targetVaultId}
-                                    onChange={(e) => setTargetVaultId(e.target.value)}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    disabled={uploading}
-                                >
-                                    <option value="self">My Vault</option>
-                                    {availableVaults.map(vault => (
-                                        <option key={vault.id} value={vault.id}>
-                                            {vault.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
-
                         <div className="space-y-2">
                             <Label htmlFor="category">Category</Label>
                             <select

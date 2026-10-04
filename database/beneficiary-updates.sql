@@ -1,6 +1,20 @@
--- Link beneficiaries to actual users
-ALTER TABLE beneficiaries 
+-- Link one beneficiary row to the user who accepts that row's invite.
+-- This script does not grant beneficiaries access to file keys.
+
+ALTER TABLE beneficiaries
 ADD COLUMN IF NOT EXISTS linked_user_id UUID REFERENCES auth.users(id);
+
+ALTER TABLE beneficiaries
+ADD COLUMN IF NOT EXISTS invite_token_hash TEXT;
+
+ALTER TABLE beneficiaries
+ADD COLUMN IF NOT EXISTS invite_expires_at TIMESTAMPTZ;
+
+ALTER TABLE beneficiaries
+ADD COLUMN IF NOT EXISTS invite_used_at TIMESTAMPTZ;
+
+CREATE UNIQUE INDEX IF NOT EXISTS beneficiaries_invite_token_hash_key
+    ON beneficiaries (invite_token_hash);
 
 -- Legacy Settings for Death Protocol
 CREATE TABLE IF NOT EXISTS legacy_settings (
@@ -14,63 +28,60 @@ CREATE TABLE IF NOT EXISTS legacy_settings (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- RLS for Legacy Settings
 ALTER TABLE legacy_settings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can manage their own legacy settings" ON legacy_settings;
 CREATE POLICY "Users can manage their own legacy settings"
     ON legacy_settings
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
 
--- Update Files RLS to allow Beneficiaries to VIEW
--- Logic: Allow SELECT if auth.uid() is a linked_user_id in beneficiaries table where user_id is the file owner
-CREATE POLICY "Beneficiaries can view files"
+-- Server-side grant. Holds no file keys. Created only when one invite token is accepted.
+CREATE TABLE IF NOT EXISTS vault_access_grants (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    owner_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    beneficiary_id UUID NOT NULL REFERENCES beneficiaries(id) ON DELETE CASCADE,
+    grantee_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+    UNIQUE (beneficiary_id)
+);
+
+ALTER TABLE vault_access_grants ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Owners can view their grants" ON vault_access_grants;
+CREATE POLICY "Owners can view their grants"
+    ON vault_access_grants FOR SELECT
+    TO authenticated
+    USING (auth.uid() = owner_id);
+
+DROP POLICY IF EXISTS "Grantees can view their grants" ON vault_access_grants;
+CREATE POLICY "Grantees can view their grants"
+    ON vault_access_grants FOR SELECT
+    TO authenticated
+    USING (auth.uid() = grantee_user_id);
+
+-- Remove the email-wide signup trigger. Invite acceptance is a single token checked by the server.
+DROP TRIGGER IF EXISTS on_auth_user_created_link_beneficiary ON auth.users;
+DROP FUNCTION IF EXISTS public.link_beneficiary_on_signup();
+
+-- Remove policies that let a linked user read every column of another owner's files.
+DROP POLICY IF EXISTS "Beneficiaries can view files" ON files;
+DROP POLICY IF EXISTS "Beneficiaries can insert files" ON files;
+
+DROP POLICY IF EXISTS "Grantees can view shared file metadata" ON files;
+CREATE POLICY "Grantees can view shared file metadata"
     ON files FOR SELECT
+    TO authenticated
     USING (
         EXISTS (
-            SELECT 1 FROM beneficiaries
-            WHERE beneficiaries.user_id = files.user_id -- The file owner
-            AND beneficiaries.linked_user_id = auth.uid() -- The current user is the beneficiary
-            AND beneficiaries.status = 'active'
+            SELECT 1 FROM vault_access_grants g
+            WHERE g.owner_id = files.user_id
+              AND g.grantee_user_id = auth.uid()
         )
     );
 
--- Update Files RLS to allow Beneficiaries to INSERT
--- Logic: Allow INSERT if auth.uid() is a linked_user_id for the target user_id
--- Note: We need to trust the user_id passed in the INSERT matches the owner they are a beneficiary for.
--- But standard RLS on INSERT checks the *NEW* row.
-CREATE POLICY "Beneficiaries can insert files"
-    ON files FOR INSERT
-    WITH CHECK (
-        EXISTS (
-            SELECT 1 FROM beneficiaries
-            WHERE beneficiaries.user_id = files.user_id -- The target owner
-            AND beneficiaries.linked_user_id = auth.uid() -- The current user is the beneficiary
-            AND beneficiaries.status = 'active'
-        )
-    );
-
--- Trigger to automatically link beneficiaries on user signup
-CREATE OR REPLACE FUNCTION link_beneficiary_on_signup()
-RETURNS TRIGGER AS $$
-BEGIN
-    UPDATE beneficiaries
-    SET linked_user_id = NEW.id,
-        status = 'active', 
-        accepted_at = NOW()
-    WHERE email = NEW.email;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
--- Drop trigger if exists to avoid duplication errors on re-runs
-DROP TRIGGER IF EXISTS on_auth_user_created_link_beneficiary ON auth.users;
-
-CREATE TRIGGER on_auth_user_created_link_beneficiary
-    AFTER INSERT ON auth.users
-    FOR EACH ROW EXECUTE FUNCTION link_beneficiary_on_signup();
-
--- Allow beneficiaries to see who invited them (so they can upload to that vault)
+DROP POLICY IF EXISTS "Beneficiaries can view their inviters" ON beneficiaries;
 CREATE POLICY "Beneficiaries can view their inviters"
     ON beneficiaries FOR SELECT
+    TO authenticated
     USING (linked_user_id = auth.uid());

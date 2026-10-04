@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isInviteToken } from '@/lib/vault/tokens'
 
 export async function updateSession(request: NextRequest) {
     let response = NextResponse.next({
@@ -46,8 +47,15 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(new URL('/login', request.url))
     }
 
-    // Redirect logged-in users away from auth pages
+    // Redirect logged-in users away from auth pages.
+    // An invite token is accepted on the server before the dashboard loads.
     if ((request.nextUrl.pathname === '/login' || request.nextUrl.pathname === '/signup') && user) {
+        const invite = request.nextUrl.searchParams.get('invite')
+        if (isInviteToken(invite)) {
+            const acceptUrl = new URL('/invite/accept', request.url)
+            acceptUrl.searchParams.set('invite', invite)
+            return NextResponse.redirect(acceptUrl)
+        }
         return NextResponse.redirect(new URL('/dashboard', request.url))
     }
 

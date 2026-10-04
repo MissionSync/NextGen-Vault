@@ -11,7 +11,7 @@ import {
     Crown,
     Sparkles,
 } from 'lucide-react'
-import { getUserSubscription } from '@/lib/stripe/subscriptions'
+import { getUserSubscription } from '@/app/billing/actions'
 import { PLANS } from '@/lib/stripe/server'
 import { useSearchParams } from 'next/navigation'
 
@@ -339,7 +339,7 @@ function BillingContent() {
                             </li>
                             <li className="flex items-center gap-2 text-sm">
                                 <Check className="h-4 w-4 text-green-500" />
-                                Client-side encryption
+                                Encrypted file and password storage
                             </li>
                             <li className="flex items-center gap-2 text-sm">
                                 <Check className="h-4 w-4 text-green-500" />
