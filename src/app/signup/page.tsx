@@ -49,12 +49,12 @@ function SignupForm() {
                         </div>
                         <CardTitle className="text-2xl font-bold">Check your email</CardTitle>
                         <CardDescription>
-                            We&apos;ve sent you a verification link. Please check your inbox to verify your account.
+                            We&apos;ve sent you a verification link. Sign-in stays on the login page until you open that link.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <p className="text-sm text-muted-foreground">
-                            Once verified, you can sign in to your account.
+                            Open the message, then sign in with the same email and password. Check spam if it does not arrive. If mail is not configured, confirm the user in the Supabase dashboard under Authentication, then Users.
                         </p>
                         {inviteError && (
                             <p className="mt-4 text-sm text-amber-700 dark:text-amber-400">
@@ -128,10 +128,10 @@ function SignupForm() {
                                 type="password"
                                 required
                                 disabled={isLoading}
-                                minLength={6}
+                                minLength={10}
                             />
                             <p className="text-xs text-muted-foreground">
-                                Must be at least 6 characters long
+                                At least 10 characters, with an uppercase letter, a lowercase letter, a number, and a symbol.
                             </p>
                         </div>
                         <Button type="submit" className="w-full" disabled={isLoading}>

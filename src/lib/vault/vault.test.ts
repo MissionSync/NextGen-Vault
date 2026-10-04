@@ -20,6 +20,7 @@ import {
     storageObjectPath,
 } from './policy'
 import { isInviteToken } from './tokens'
+import { isObfuscatedExistingUser, messageForAuthError, signupPasswordSchema } from '../auth/credentials'
 
 if (typeof globalThis.crypto === 'undefined') {
     Object.defineProperty(globalThis, 'crypto', { value: webcrypto })
@@ -155,6 +156,29 @@ const landing = readFileSync(join(root, 'src/app/page.tsx'), 'utf8')
 assert(!/never leave your device/i.test(landing), 'landing page does not claim keys stay on the device')
 assert(!/zero-knowledge/i.test(landing), 'landing page does not claim zero-knowledge')
 assert(!/client-side encryption/i.test(landing), 'landing page does not claim client-side encryption')
+
+assert(!signupPasswordSchema.safeParse('Abcdef12').success, '8-character password is rejected')
+assert(!signupPasswordSchema.safeParse('Abcdefghij').success, 'password without a number or symbol is rejected')
+assert(!signupPasswordSchema.safeParse('Abcdefg123').success, 'password without a symbol is rejected')
+assert(signupPasswordSchema.safeParse('Abcdef123!').success, 'password with length, case, number, and symbol is accepted')
+assert(
+    messageForAuthError({ code: 'email_not_confirmed', message: 'Email not confirmed' }, 'login').includes('Confirm your email'),
+    'unconfirmed email is explained on login',
+)
+assert(
+    messageForAuthError({ code: 'weak_password', name: 'AuthWeakPasswordError', message: 'Password should be at least 10 characters' }, 'signup').includes('10 characters'),
+    'weak password uses the Supabase rule',
+)
+assert(
+    messageForAuthError({ code: 'invalid_credentials', message: 'Invalid login credentials' }, 'login') === 'Invalid email or password',
+    'unknown login failures stay generic',
+)
+assert(isObfuscatedExistingUser([]), 'empty identities means the email is already registered')
+assert(!isObfuscatedExistingUser([{ id: '1' }]), 'a new identity is a new account')
+
+const signupPage = readFileSync(join(root, 'src/app/signup/page.tsx'), 'utf8')
+assert(signupPage.includes('minLength={10}'), 'signup field requires 10 characters')
+assert(!signupPage.includes('at least 6 characters'), 'signup copy no longer says 6 characters')
 
 if (failed > 0) {
     console.error(`${failed} failed`)
