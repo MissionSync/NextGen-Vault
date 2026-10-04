@@ -62,7 +62,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         })}
                     </ul>
                 </nav>
-                <div className="border-t p-4">
+                <div className="border-t p-4 space-y-2">
                     <div className="flex items-center gap-3 rounded-lg bg-gray-100 px-3 py-2 dark:bg-gray-800">
                         <Avatar className="h-9 w-9">
                             <AvatarImage src="/placeholder-user.jpg" alt="User" />
@@ -73,6 +73,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             <span className="text-xs text-gray-500 dark:text-gray-400">Pro Plan</span>
                         </div>
                     </div>
+                    <form action={logout}>
+                        <button type="submit" className={buttonVariants({ variant: 'ghost', className: 'w-full justify-start' })}>
+                            <LogOut className="h-4 w-4" />
+                            Log out
+                        </button>
+                    </form>
                 </div>
             </aside>
 
