@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { listFiles } from '@/app/vault/files'
 import { addPassword, deletePassword, listPasswords } from '@/app/vault/passwords'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -146,11 +146,9 @@ export default function MemoriesPage() {
                             {socialMediaPasswords.length} social media account{socialMediaPasswords.length !== 1 ? 's' : ''} saved
                         </p>
                         <Dialog open={isAddPasswordOpen} onOpenChange={setIsAddPasswordOpen}>
-                            <DialogTrigger asChild>
-                                <Button>
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    Add Social Media Login
-                                </Button>
+                            <DialogTrigger className={buttonVariants()}>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Add Social Media Login
                             </DialogTrigger>
                             <DialogContent>
                                 <DialogHeader>
@@ -276,11 +274,9 @@ export default function MemoriesPage() {
                             {generalPasswords.length} password{generalPasswords.length !== 1 ? 's' : ''} saved
                         </p>
                         <Dialog>
-                            <DialogTrigger asChild>
-                                <Button>
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    Add Password
-                                </Button>
+                            <DialogTrigger className={buttonVariants()}>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Add Password
                             </DialogTrigger>
                             <DialogContent>
                                 <DialogHeader>

@@ -113,9 +113,7 @@ export default function DashboardPage() {
                 <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
                 <div className="flex items-center gap-2">
                     <UploadDialog onUploadComplete={handleUploadComplete}>
-                        <Button>
-                            <Plus className="mr-2 h-4 w-4" /> New Upload
-                        </Button>
+                        <Plus className="mr-2 h-4 w-4" /> New Upload
                     </UploadDialog>
                 </div>
             </div>

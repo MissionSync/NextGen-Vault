@@ -5,7 +5,7 @@ import { listFiles, listSharedFiles, downloadFile, deleteFile, bulkDeleteFiles, 
 import { exportFilesToCSV, base64ToBlob } from '@/lib/export-files'
 import type { VaultFile } from '@/types/vault'
 import { UploadDialog } from '@/components/upload-dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -231,9 +231,7 @@ export default function FilesPage() {
                         Export All
                     </Button>
                     <UploadDialog onUploadComplete={handleUploadComplete}>
-                        <Button>
-                            <Plus className="mr-2 h-4 w-4" /> Upload File
-                        </Button>
+                        <Plus className="mr-2 h-4 w-4" /> Upload File
                     </UploadDialog>
                 </div>
             </div>
@@ -358,7 +356,7 @@ export default function FilesPage() {
                         </Button>
                     ) : (
                         <UploadDialog onUploadComplete={handleUploadComplete}>
-                            <Button>Upload File</Button>
+                            Upload File
                         </UploadDialog>
                     )}
                 </div>
@@ -412,10 +410,8 @@ export default function FilesPage() {
                                         </div>
                                         <div className="col-span-3 sm:col-span-1 flex justify-end">
                                             <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                                                        <MoreVertical className="h-4 w-4" />
-                                                    </Button>
+                                                <DropdownMenuTrigger className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'h-8 w-8' })}>
+                                                    <MoreVertical className="h-4 w-4" />
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
                                                     <DropdownMenuItem onClick={() => handleDownload(file)} disabled={downloading === file.id}>
@@ -449,10 +445,8 @@ export default function FilesPage() {
                                                 </div>
                                             </div>
                                             <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8 -mt-1 -mr-2">
-                                                        <MoreVertical className="h-4 w-4" />
-                                                    </Button>
+                                                <DropdownMenuTrigger className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'h-8 w-8 -mt-1 -mr-2' })}>
+                                                    <MoreVertical className="h-4 w-4" />
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
                                                     <DropdownMenuItem onClick={() => handleDownload(file)} disabled={downloading === file.id}>

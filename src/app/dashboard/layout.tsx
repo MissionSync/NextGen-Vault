@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { LayoutDashboard, FolderLock, Heart, Settings, LogOut, Menu, Users, Activity, HardDrive, CreditCard } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -80,11 +80,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex flex-1 flex-col">
                 <header className="flex h-14 items-center gap-4 border-b bg-white px-6 dark:bg-gray-950 md:hidden">
                     <Sheet>
-                        <SheetTrigger asChild>
-                            <Button variant="ghost" size="icon" className="md:hidden">
-                                <Menu className="h-6 w-6" />
-                                <span className="sr-only">Toggle navigation menu</span>
-                            </Button>
+                        <SheetTrigger className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'md:hidden' })}>
+                            <Menu className="h-6 w-6" />
+                            <span className="sr-only">Toggle navigation menu</span>
                         </SheetTrigger>
                         <SheetContent side="left" className="w-64 p-0">
                             <div className="flex h-14 items-center border-b px-6">
@@ -121,14 +119,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <span className="font-semibold">Legacy Vault</span>
                     </div>
                     <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="rounded-full">
-                                <Avatar className="h-8 w-8">
-                                    <AvatarImage src="/placeholder-user.jpg" alt="User" />
-                                    <AvatarFallback>JD</AvatarFallback>
-                                </Avatar>
-                                <span className="sr-only">Toggle user menu</span>
-                            </Button>
+                        <DropdownMenuTrigger className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'rounded-full' })}>
+                            <Avatar className="h-8 w-8">
+                                <AvatarImage src="/placeholder-user.jpg" alt="User" />
+                                <AvatarFallback>JD</AvatarFallback>
+                            </Avatar>
+                            <span className="sr-only">Toggle user menu</span>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuLabel>My Account</DropdownMenuLabel>

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { UserPlus, Loader2 } from 'lucide-react'
@@ -44,8 +44,8 @@ export function AddBeneficiaryDialog({ onSuccess, children }: AddBeneficiaryDial
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                {children || <Button>Add Beneficiary</Button>}
+            <DialogTrigger className={buttonVariants()}>
+                {children || 'Add Beneficiary'}
             </DialogTrigger>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
