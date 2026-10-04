@@ -13,8 +13,8 @@ CREATE TABLE IF NOT EXISTS files (
     mime_type TEXT NOT NULL,
     category TEXT NOT NULL DEFAULT 'documents',
     description TEXT,
-    encryption_key TEXT NOT NULL, -- Stored as encrypted JSON Web Key
-    storage_path TEXT NOT NULL UNIQUE,
+    encryption_key TEXT NOT NULL, -- Server-wrapped file key. Never returned to the browser.
+    storage_path TEXT NOT NULL UNIQUE, -- {userId}/{fileId} inside the private vault-files bucket.
     created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
@@ -187,15 +187,20 @@ CREATE TRIGGER update_beneficiaries_updated_at BEFORE UPDATE ON beneficiaries
 -- File size limit: 50MB (adjust as needed)
 -- Allowed MIME types: All
 
--- Storage RLS policies (run after creating bucket)
--- CREATE POLICY "Users can upload their own files"
---     ON storage.objects FOR INSERT
---     WITH CHECK (bucket_id = 'vault-files' AND auth.uid()::text = (storage.foldername(name))[1]);
+-- The anon key must not read vault tables, even if row-level security is later disabled.
+REVOKE ALL ON TABLE public.files FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT (
+    id,
+    user_id,
+    file_name,
+    file_size,
+    mime_type,
+    category,
+    description,
+    created_at,
+    updated_at
+) ON TABLE public.files TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON TABLE public.files TO authenticated;
 
--- CREATE POLICY "Users can view their own files"
---     ON storage.objects FOR SELECT
---     USING (bucket_id = 'vault-files' AND auth.uid()::text = (storage.foldername(name))[1]);
-
--- CREATE POLICY "Users can delete their own files"
---     ON storage.objects FOR DELETE
---     USING (bucket_id = 'vault-files' AND auth.uid()::text = (storage.foldername(name))[1]);
+-- Apply database/storage-policies.sql after the private vault-files bucket exists.
+-- Apply database/restore-security.sql to install invite tokens, grants, and the key reader.

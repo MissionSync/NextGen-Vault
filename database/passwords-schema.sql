@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS passwords (
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
     title TEXT NOT NULL,
     username TEXT NOT NULL,
-    password TEXT NOT NULL,
+    password TEXT NOT NULL, -- Server ciphertext (v1.*). The browser receives plaintext only through a server action.
     url TEXT,
     category TEXT NOT NULL DEFAULT 'general' CHECK (category IN ('social_media', 'general')),
     notes TEXT,
@@ -36,5 +36,9 @@ CREATE POLICY "Users can delete their own passwords"
     USING (auth.uid() = user_id);
 
 -- Trigger for updated_at
+DROP TRIGGER IF EXISTS update_passwords_updated_at ON passwords;
 CREATE TRIGGER update_passwords_updated_at BEFORE UPDATE ON passwords
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+REVOKE ALL ON TABLE public.passwords FROM PUBLIC, anon, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.passwords TO authenticated;
