@@ -1,7 +1,9 @@
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 import { Resend } from 'resend';
-import { logActivity } from '@/lib/activity';
+import { logActivity } from '@/lib/vault/activity-log';
+import { issueBeneficiaryInvite } from '@/lib/vault/invites';
+import { escapeHtml } from '@/lib/vault/html';
 
 function getResendClient() {
     const key = process.env.RESEND_API_KEY;
@@ -15,69 +17,46 @@ export async function POST(request: Request) {
         const { data: { user } } = await supabase.auth.getUser();
 
         if (!user) {
-            console.error('Invite API: No authenticated user');
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
         const { beneficiaryId } = await request.json();
-
         if (!beneficiaryId) {
             return NextResponse.json({ error: 'Beneficiary ID is required' }, { status: 400 });
         }
 
-        // Fetch beneficiary details
-        const { data: beneficiary, error: fetchError } = await supabase
-            .from('beneficiaries')
-            .select('*')
-            .eq('id', beneficiaryId)
-            .eq('user_id', user.id)
-            .single();
-
-        if (fetchError || !beneficiary) {
-            console.error('Invite API: Beneficiary not found', fetchError);
-            return NextResponse.json({ error: 'Beneficiary not found' }, { status: 404 });
-        }
-
-        // Check if RESEND_API_KEY is configured
-        if (!process.env.RESEND_API_KEY) {
-            console.error('Invite API: RESEND_API_KEY not configured');
-            return NextResponse.json({ error: 'Email service not configured' }, { status: 500 });
-        }
-
-        // Send email
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-        // Use a simple invite path instead of exposing email in URL
-        const inviteLink = `${appUrl}/signup?invite=${beneficiaryId}`;
+        let invitation: { name: string; email: string; inviteLink: string };
+        try {
+            invitation = await issueBeneficiaryInvite(supabase, user.id, beneficiaryId, appUrl);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Beneficiary not found';
+            const status = message === 'Beneficiary not found' ? 404 : 400;
+            return NextResponse.json({ error: message }, { status });
+        }
 
-        const sender = 'Legacy Vault <onboarding@resend.dev>';
-
-        // In development with free Resend tier, only send to verified email
-        // For testing, you can either:
-        // 1. Use your own email as beneficiary
-        // 2. Skip email sending (just update DB)
-        // 3. Verify a domain at resend.com/domains
-
+        const safeName = escapeHtml(invitation.name);
+        const safeLink = escapeHtml(invitation.inviteLink);
         const isDevelopment = process.env.NODE_ENV === 'development';
         const verifiedEmail = process.env.RESEND_VERIFIED_EMAIL || '';
+        const resend = getResendClient();
 
         let emailSent = false;
-        let emailData = null;
+        let emailId: string | undefined;
 
-        // Only send email if recipient is verified email OR in production with verified domain
-        const resend = getResendClient();
-        if (resend && (!isDevelopment || beneficiary.email === verifiedEmail)) {
+        if (resend && (!isDevelopment || invitation.email === verifiedEmail)) {
             const { data: resendData, error: emailError } = await resend.emails.send({
-                from: sender,
-                to: beneficiary.email,
+                from: 'Legacy Vault <onboarding@resend.dev>',
+                to: invitation.email,
                 subject: 'You have been added as a beneficiary',
                 html: `
             <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eaeaea; border-radius: 10px;">
               <h1 style="color: #333; text-align: center;">Welcome to Legacy Vault</h1>
-              <p style="color: #555; font-size: 16px; line-height: 1.5;">Hello <strong>${beneficiary.name}</strong>,</p>
+              <p style="color: #555; font-size: 16px; line-height: 1.5;">Hello <strong>${safeName}</strong>,</p>
               <p style="color: #555; font-size: 16px; line-height: 1.5;">You have been designated as a beneficiary in a Legacy Vault.</p>
-              <p style="color: #555; font-size: 16px; line-height: 1.5;">This means you have been granted access to important files and information that will be passed on to you.</p>
+              <p style="color: #555; font-size: 16px; line-height: 1.5;">This invitation works once, and only for this email address.</p>
               <div style="text-align: center; margin: 30px 0;">
-                <a href="${inviteLink}" style="display: inline-block; background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Access Vault</a>
+                <a href="${safeLink}" style="display: inline-block; background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Access Vault</a>
               </div>
               <p style="margin-top: 24px; color: #999; font-size: 14px; text-align: center;">If you didn't expect this invitation, you can safely ignore this email.</p>
             </div>
@@ -85,54 +64,31 @@ export async function POST(request: Request) {
             });
 
             if (emailError) {
-                console.error('Invite API: Error sending email:', emailError);
-
-                // In development, if email fails due to Resend restrictions, continue anyway
-                if (isDevelopment) {
-                    console.warn('Invite API: Email not sent (development mode with unverified recipient). Invitation link:', inviteLink);
-                } else {
-                    console.error('Invite API: Email send error details:', emailError.message);
-                return NextResponse.json({ error: 'Failed to send invitation email' }, { status: 500 });
+                if (!isDevelopment) {
+                    return NextResponse.json({ error: 'Failed to send invitation email' }, { status: 500 });
                 }
             } else {
                 emailSent = true;
-                emailData = resendData;
-                console.log('Invite API: Successfully sent invitation email to', beneficiary.email);
+                emailId = resendData?.id;
             }
-        } else {
-            console.warn('Invite API: Skipping email send in development mode for unverified email:', beneficiary.email);
-            console.log('Invite API: Invitation link (copy to share manually):', inviteLink);
+        } else if (!isDevelopment) {
+            return NextResponse.json({ error: 'Email service not configured' }, { status: 500 });
         }
 
-        // Update beneficiary status
-        const { error: updateError } = await supabase
-            .from('beneficiaries')
-            .update({
-                invited_at: new Date().toISOString()
-            })
-            .eq('id', beneficiaryId)
-            .eq('user_id', user.id);
+        await logActivity(supabase, user.id, 'invite', 'beneficiary', beneficiaryId, {
+            name: invitation.name,
+            email: invitation.email,
+            emailSent,
+        });
 
-        if (updateError) {
-            console.error('Invite API: Error updating beneficiary:', updateError);
-        }
-
-        // Log activity
-        await logActivity('invite', 'beneficiary', beneficiaryId, {
-            name: beneficiary.name,
-            email: beneficiary.email,
-            emailSent
-        }, supabase);
-
-        console.log('Invite API: Invitation processed for', beneficiary.email);
         return NextResponse.json({
             success: true,
             emailSent,
-            emailId: emailData?.id,
-            inviteLink: isDevelopment ? inviteLink : undefined,
+            emailId,
+            inviteLink: isDevelopment ? invitation.inviteLink : undefined,
             message: emailSent
                 ? 'Invitation email sent successfully'
-                : 'Invitation created (email skipped in development - see console for link)'
+                : 'Invitation created (email skipped in development)',
         });
     } catch (error) {
         console.error('Invite API: Unexpected error:', error);

@@ -1,7 +1,7 @@
 # Testing NextGen-Vault
 
 ## Overview
-NextGen-Vault is a Next.js 16 app with Supabase backend, Stripe payments, and client-side AES-256-GCM encryption. Testing requires understanding auth middleware behavior and environment variable dependencies.
+NextGen-Vault is a Next.js 16 app with Supabase backend, Stripe payments, and server-side AES-256-GCM encryption. The browser does not query vault tables or storage. Testing requires understanding auth middleware behavior and environment variable dependencies.
 
 ## Devin Secrets Needed
 - `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
@@ -12,6 +12,7 @@ NextGen-Vault is a Next.js 16 app with Supabase backend, Stripe payments, and cl
 - `STRIPE_PRO_MONTHLY_PRICE_ID` — Stripe Price ID for $9.99/mo plan
 - `STRIPE_PRO_LIFETIME_PRICE_ID` — Stripe Price ID for $59 lifetime plan
 - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — Stripe publishable key
+- `VAULT_ENCRYPTION_KEY` — 32-byte base64 key used only on the server to wrap file keys and encrypt Memories passwords
 
 ## Running Locally
 

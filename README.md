@@ -17,7 +17,7 @@
 
 ### 🔐 Secure File Storage
 
-- **End-to-end encrypted** file storage
+- **Server-encrypted** file storage
 - Support for documents, photos, videos, and more
 - **Organized vault system** with categories and tags
 - **Bulk operations** for efficient file management
@@ -33,7 +33,7 @@
 
 - Store social media logins and important passwords
 - Secure credential sharing with beneficiaries
-- Encrypted password vault
+- Password vault encrypted on the server
 - Photo and video attachments
 
 ### 📊 Activity Dashboard
@@ -112,6 +112,7 @@
    ```env
    NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
    NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+   VAULT_ENCRYPTION_KEY=base64_32_byte_key
    ```
 
 4. **Set up the database**
@@ -119,12 +120,18 @@
    - `database/supabase-schema.sql`
    - `database/beneficiary-updates.sql`
    - `database/passwords-schema.sql`
+   - `database/subscriptions-schema.sql`
    - `database/fix-signup-trigger.sql`
+   - `database/storage-policies.sql`
+   - `database/restore-security.sql`
+
+   `restore-security.sql` keeps row-level security on, makes `vault-files` private, and limits object paths to `{userId}/{fileId}`. Do not run any script that disables row-level security.
 
 5. **Create storage bucket**
    In Supabase Dashboard:
    - Create a bucket named `vault-files`
-   - Apply storage policies from `database/storage-policies.sql`
+   - Keep it private
+   - Apply `database/storage-policies.sql` if `restore-security.sql` has not already created the policies
 
 6. **Run the development server**
 
@@ -188,7 +195,7 @@ web/
 - ✅ **Row Level Security (RLS)** - Database-level access control
 - ✅ **Email verification** - Required for all new accounts
 - ✅ **Secure authentication** - Powered by Supabase Auth
-- ✅ **Encrypted file storage** - Files stored securely in Supabase Storage
+- ✅ **Server-side encryption** - Files and passwords are encrypted before they are stored. API responses omit key material.
 - ✅ **HTTPS only** - All traffic encrypted in transit
 - ✅ **Security headers** - XSS, CSRF, and clickjacking protection
 - ✅ **Rate limiting** - API abuse prevention

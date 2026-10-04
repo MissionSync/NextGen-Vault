@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { UserPlus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { addBeneficiary } from '@/lib/beneficiaries'
+import { addBeneficiary } from '@/app/vault/sharing'
 import { CreateBeneficiaryInput } from '@/types'
 
 interface AddBeneficiaryDialogProps {

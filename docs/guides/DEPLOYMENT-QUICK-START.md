@@ -14,9 +14,12 @@
    - supabase-schema.sql
    - beneficiary-updates.sql
    - passwords-schema.sql
+   - subscriptions-schema.sql
    - fix-signup-trigger.sql
-3. Create storage bucket: "vault-files"
-4. Add storage policies (see PRODUCTION-DEPLOYMENT.md)
+   - storage-policies.sql
+   - restore-security.sql
+3. Create a private storage bucket: "vault-files"
+4. Do not disable row-level security
 5. Enable email verification
 6. Copy URL and anon key
 ```

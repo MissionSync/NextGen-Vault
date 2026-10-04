@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { listFiles, downloadFile, deleteFile, type FileMetadata } from '@/lib/storage'
-import { bulkDeleteFiles, bulkUpdateCategory, exportFilesToCSV } from '@/lib/bulk-operations'
+import { listFiles, listSharedFiles, downloadFile, deleteFile, bulkDeleteFiles, bulkUpdateCategory } from '@/app/vault/files'
+import { exportFilesToCSV, base64ToBlob } from '@/lib/export-files'
+import type { VaultFile } from '@/types/vault'
 import { UploadDialog } from '@/components/upload-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,7 +43,8 @@ import {
 import { toast } from 'sonner'
 
 export default function FilesPage() {
-    const [files, setFiles] = useState<FileMetadata[]>([])
+    const [files, setFiles] = useState<VaultFile[]>([])
+    const [sharedFiles, setSharedFiles] = useState<VaultFile[]>([])
     const [loading, setLoading] = useState(true)
     const [searchQuery, setSearchQuery] = useState('')
     const [categoryFilter, setCategoryFilter] = useState('all')
@@ -59,8 +61,9 @@ export default function FilesPage() {
     const loadFiles = async () => {
         try {
             setLoading(true)
-            const data = await listFiles()
-            setFiles(data)
+            const [ownFiles, shared] = await Promise.all([listFiles(), listSharedFiles()])
+            setFiles(ownFiles)
+            setSharedFiles(shared)
         } catch (error) {
             console.error('Failed to load files:', error)
             toast.error('Failed to load files')
@@ -73,15 +76,16 @@ export default function FilesPage() {
         setRefreshKey(prev => prev + 1)
     }
 
-    const handleDownload = async (file: FileMetadata) => {
+    const handleDownload = async (file: VaultFile) => {
         try {
             setDownloading(file.id)
-            const blob = await downloadFile(file.id)
+            const result = await downloadFile(file.id)
+            const blob = base64ToBlob(result.dataBase64, result.mimeType)
 
             const url = window.URL.createObjectURL(blob)
             const a = document.createElement('a')
             a.href = url
-            a.download = file.file_name
+            a.download = result.fileName
             document.body.appendChild(a)
             a.click()
             window.URL.revokeObjectURL(url)
@@ -480,6 +484,29 @@ export default function FilesPage() {
                         </div>
                     )}
                 </>
+            )}
+
+            {sharedFiles.length > 0 && (
+                <div className="space-y-3">
+                    <div>
+                        <h2 className="text-lg font-semibold">Shared with you</h2>
+                        <p className="text-sm text-muted-foreground">Files from vaults you have been granted access to. Keys stay on the server.</p>
+                    </div>
+                    <div className="rounded-md border bg-card divide-y">
+                        {sharedFiles.map((file) => (
+                            <div key={file.id} className="flex items-center justify-between gap-4 p-4">
+                                <div className="min-w-0">
+                                    <p className="font-medium truncate">{file.file_name}</p>
+                                    <p className="text-xs text-muted-foreground">{formatSize(file.file_size)} • {formatDate(file.created_at)}</p>
+                                </div>
+                                <Button variant="outline" size="sm" onClick={() => handleDownload(file)} disabled={downloading === file.id}>
+                                    <Download className="mr-2 h-4 w-4" />
+                                    {downloading === file.id ? 'Downloading...' : 'Download'}
+                                </Button>
+                            </div>
+                        ))}
+                    </div>
+                </div>
             )}
         </div>
     )

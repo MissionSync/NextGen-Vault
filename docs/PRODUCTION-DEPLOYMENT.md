@@ -68,11 +68,24 @@ Once your project is ready:
 -- This creates: passwords table for Memories feature
 ```
 
-**File 4: `fix-signup-trigger.sql`**
+**File 4: `subscriptions-schema.sql`**
 
 ```sql
--- Copy and paste the entire contents of web/fix-signup-trigger.sql
--- This fixes the signup trigger for beneficiary linking
+-- Copy and paste the entire contents of database/subscriptions-schema.sql
+```
+
+**File 5: `fix-signup-trigger.sql`**
+
+```sql
+-- Copy and paste the entire contents of database/fix-signup-trigger.sql
+-- Single-use invite tokens. This does not activate every beneficiary with the same email.
+```
+
+**File 6: `storage-policies.sql` and `restore-security.sql`**
+
+```sql
+-- Copy and paste database/storage-policies.sql, then database/restore-security.sql.
+-- Keep the vault-files bucket private. Do not disable row-level security.
 ```
 
 3.Verify all tables are created:

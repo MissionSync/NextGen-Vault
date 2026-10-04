@@ -52,7 +52,7 @@ export default function Home() {
           <div className="mx-auto max-w-3xl text-center">
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border bg-white px-4 py-1.5 text-sm text-muted-foreground shadow-sm dark:bg-gray-900">
               <Lock className="h-3.5 w-3.5" />
-              AES-256 End-to-End Encryption
+              AES-256 Encryption
             </div>
             <h1 className="text-4xl font-bold tracking-tight sm:text-5xl md:text-6xl">
               Your digital legacy,
@@ -83,8 +83,8 @@ export default function Home() {
               <p className="mt-1 text-sm text-muted-foreground">AES-GCM Encryption</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold tracking-tight">Client-side</p>
-              <p className="mt-1 text-sm text-muted-foreground">Zero-knowledge</p>
+              <p className="text-2xl font-bold tracking-tight">Server-side</p>
+              <p className="mt-1 text-sm text-muted-foreground">Encrypted at rest</p>
             </div>
             <div className="text-center">
               <p className="text-2xl font-bold tracking-tight">RLS</p>
@@ -112,7 +112,7 @@ export default function Home() {
                 icon: Shield,
                 title: 'Encrypted File Storage',
                 description:
-                  'Every file is encrypted with AES-256-GCM before it ever leaves your browser. We never see your data.',
+                  'Every file is encrypted with AES-256-GCM before it is stored. Encryption keys are not sent to the browser.',
               },
               {
                 icon: Users,
@@ -179,7 +179,7 @@ export default function Home() {
                 icon: Upload,
                 title: 'Upload & Encrypt',
                 description:
-                  'Upload your documents, photos, and credentials. Everything is encrypted on your device before storage.',
+                  'Upload your documents, photos, and credentials. Everything is encrypted before it is stored.',
               },
               {
                 step: '02',
@@ -222,14 +222,13 @@ export default function Home() {
                 Security you don&apos;t have to think about
               </h2>
               <p className="mt-4 text-muted-foreground leading-relaxed">
-                Built from the ground up with a zero-trust architecture. Your
-                data is encrypted before it leaves your device, and only
-                authorized recipients can decrypt it.
+                Files and passwords are encrypted before they are stored.
+                Access is limited to your account and the people you grant.
               </p>
               <ul className="mt-8 space-y-4">
                 {[
-                  'AES-GCM 256-bit client-side encryption',
-                  'Zero-knowledge architecture — we can\'t read your files',
+                  'AES-GCM 256-bit encryption for files and passwords',
+                  'Encryption keys stay on the server and are omitted from API responses',
                   'Row Level Security on every database query',
                   'Private storage buckets with strict RLS policies',
                   'Secure headers and TLS 1.3 enforced',
@@ -250,10 +249,10 @@ export default function Home() {
                       <EyeOff className="h-8 w-8 text-gray-500" />
                     </div>
                     <div>
-                      <p className="font-semibold">Zero-Knowledge Proof</p>
+                      <p className="font-semibold">Encrypted storage</p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Your encryption keys never leave your device.
-                        Not even we can access your data.
+                        File keys and password secrets are encrypted before they are saved.
+                        The browser does not receive key material.
                       </p>
                     </div>
                     <div className="mt-2 w-full space-y-2">

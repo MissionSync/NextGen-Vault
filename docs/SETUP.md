@@ -48,16 +48,16 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 
 ### ✅ File Upload with Encryption
 - **Drag & drop file upload** with visual feedback
-- **Client-side encryption** using AES-GCM 256-bit encryption
+- **Server-side AES-256-GCM encryption**
 - **Automatic categorization** (Documents, Photos, Passwords, Financial, Medical, Other)
 - **File metadata** with descriptions
-- **Secure storage** in Supabase Storage
+- **Private storage** in Supabase Storage at `{userId}/{fileId}`
 
 ### ✅ Security Features
-- **End-to-end encryption**: Files are encrypted on the client before upload
-- **Unique encryption keys**: Each file gets its own encryption key
+- **Server-side encryption**: The Next.js server encrypts files and passwords before insert
+- **Wrapped file keys**: Database rows do not contain a key the browser can use
 - **Row Level Security**: Database policies ensure users can only access their own data
-- **Encrypted storage**: Files are stored as encrypted binary data
+- **API responses omit key material**
 
 ### ✅ Dashboard UI
 - **Stats overview**: Storage usage, file count, categories
@@ -69,16 +69,16 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 
 ### File Upload Flow:
 1. User selects files via drag & drop or file picker
-2. Client generates a unique AES-256 encryption key
-3. File is encrypted in the browser
-4. Encrypted file is uploaded to Supabase Storage
-5. Encryption key and metadata are stored in the database (protected by RLS)
-6. User can later download and decrypt the file
+2. The browser sends the file to a server action
+3. The server checks type, size, and the plan storage limit
+4. The server encrypts the file and stores it at `{userId}/{fileId}`
+5. The wrapped key stays in the database and is not returned to the browser
+6. Download decrypts on the server and returns the file bytes only
 
 ### Security Architecture:
-- **Client-side encryption**: Files are never uploaded unencrypted
-- **Key storage**: Encryption keys are stored securely in the database
-- **Access control**: Row Level Security ensures data isolation
+- **Server-side encryption**: `VAULT_ENCRYPTION_KEY` never goes to the browser
+- **Key storage**: File keys are wrapped before they are stored
+- **Access control**: Row Level Security stays on, and the anon key cannot read vault tables
 - **Audit trail**: All actions are logged in the activity_log table
 
 ## Next Steps

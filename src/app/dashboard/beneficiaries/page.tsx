@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { listBeneficiaries, deleteBeneficiary } from '@/lib/beneficiaries'
+import { listBeneficiaries, deleteBeneficiary } from '@/app/vault/sharing'
 import { Beneficiary } from '@/types'
 import { AddBeneficiaryDialog } from '@/components/add-beneficiary-dialog'
 import { Button } from '@/components/ui/button'

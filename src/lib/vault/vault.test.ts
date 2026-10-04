@@ -1,0 +1,163 @@
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { webcrypto } from 'node:crypto'
+import {
+    createInviteToken,
+    decryptFile,
+    decryptSecret,
+    encryptFile,
+    encryptSecret,
+    hashInviteToken,
+    wrapKey,
+} from './crypto'
+import { escapeHtml } from './html'
+import {
+    FILE_LIST_COLUMNS,
+    assertAllowedUpload,
+    assertWithinQuota,
+    resolveMimeType,
+    storageObjectPath,
+} from './policy'
+import { isInviteToken } from './tokens'
+
+if (typeof globalThis.crypto === 'undefined') {
+    Object.defineProperty(globalThis, 'crypto', { value: webcrypto })
+}
+
+let failed = 0
+
+function assert(condition: unknown, message: string) {
+    if (!condition) {
+        failed += 1
+        console.error(`FAIL ${message}`)
+    } else {
+        console.log(`ok ${message}`)
+    }
+}
+
+function assertThrows(fn: () => unknown, message: string) {
+    try {
+        fn()
+        failed += 1
+        console.error(`FAIL ${message}`)
+    } catch {
+        console.log(`ok ${message}`)
+    }
+}
+
+const master = Buffer.alloc(32, 7)
+const plaintext = Buffer.from('legacy vault file')
+const encrypted = encryptFile(plaintext, master)
+const decrypted = decryptFile(encrypted.body, encrypted.wrappedKey, master)
+assert(decrypted.equals(plaintext), 'file roundtrip')
+assert(!encrypted.wrappedKey.includes(plaintext.toString('base64')), 'wrapped key is not the file')
+assert(encrypted.wrappedKey.startsWith('v1.'), 'wrapped key is versioned')
+assertThrows(() => decryptFile(encrypted.body, wrapKey(Buffer.alloc(32, 1), master), master), 'wrong file key fails')
+
+const secret = encryptSecret('correct horse', master)
+assert(secret.startsWith('v1.'), 'password ciphertext is versioned')
+assert(!secret.includes('correct horse'), 'password ciphertext hides plaintext')
+assert(decryptSecret(secret, master) === 'correct horse', 'password roundtrip')
+
+const token = createInviteToken()
+assert(isInviteToken(token), 'invite token shape')
+const tokenHash = hashInviteToken(token)
+assert(tokenHash !== token && tokenHash.length === 64, 'invite hash is not the token')
+
+assert(escapeHtml(`<b onclick="alert('x')">&`) === '&lt;b onclick=&quot;alert(&#39;x&#39;)&quot;&gt;&amp;', 'html escape')
+
+const userId = '11111111-1111-4111-8111-111111111111'
+const fileId = '22222222-2222-4222-8222-222222222222'
+assert(storageObjectPath(userId, fileId) === `${userId}/${fileId}`, 'object path is user id then file id')
+assertThrows(() => storageObjectPath(userId, 'encrypted/123'), 'public encrypted prefix is rejected')
+
+assert(resolveMimeType('application/pdf', 'a.pdf') === 'application/pdf', 'pdf is allowed')
+assert(resolveMimeType('application/octet-stream', 'a.pdf') === 'application/pdf', 'pdf extension is allowed')
+assert(resolveMimeType('application/x-msdownload', 'a.exe') === null, 'executables are rejected')
+assert(assertAllowedUpload({ size: 10, type: 'image/png', name: 'a.png' }) === 'image/png', 'png upload is allowed')
+assertThrows(() => assertAllowedUpload({ size: 50 * 1024 * 1024 + 1, type: 'image/png', name: 'a.png' }), 'oversize upload is rejected')
+
+const limit = 100
+assertWithinQuota(40, 60, limit)
+assertThrows(() => assertWithinQuota(41, 60, limit), 'quota overflow is rejected')
+
+for (const column of ['encryption_key', 'storage_path', 'password']) {
+    assert(!FILE_LIST_COLUMNS.split(',').map((part) => part.trim()).includes(column), `list columns omit ${column}`)
+}
+
+const root = join(fileURLToPath(new URL('.', import.meta.url)), '../../..')
+for (const removed of [
+    'database/dev-auth-bypass.sql',
+    'database/fix-all-rls.sql',
+    'src/lib/storage.ts',
+    'src/lib/crypto.ts',
+]) {
+    assert(!existsSync(join(root, removed)), `${removed} is not on the setup path`)
+}
+
+const databaseDir = join(root, 'database')
+for (const name of readdirSync(databaseDir)) {
+    const sql = readFileSync(join(databaseDir, name), 'utf8')
+    assert(!/DISABLE ROW LEVEL SECURITY/i.test(sql), `${name} does not disable row-level security`)
+    assert(!/DROP NOT NULL/i.test(sql), `${name} does not drop user_id requirement`)
+}
+
+const storagePolicies = readFileSync(join(databaseDir, 'storage-policies.sql'), 'utf8')
+assert(!/TO public/i.test(storagePolicies), 'storage policies are not public')
+assert(!/CREATE POLICY "Dev:/i.test(storagePolicies), 'storage policies do not create allow-all rules')
+assert(storagePolicies.includes("auth.uid()::text = (storage.foldername(name))[1]"), 'storage policies require the user id folder')
+
+const restore = readFileSync(join(databaseDir, 'restore-security.sql'), 'utf8')
+assert(restore.includes('accept_beneficiary_invite'), 'restore installs single-use invite acceptance')
+assert(!/WHERE email = NEW\.email/i.test(restore), 'restore does not activate every invite for an email')
+assert(restore.includes('vault_file_secret'), 'restore installs the server key reader')
+
+const signupTrigger = readFileSync(join(databaseDir, 'fix-signup-trigger.sql'), 'utf8')
+assert(!/WHERE email = NEW\.email/i.test(signupTrigger), 'signup script does not link every beneficiary with that email')
+assert(signupTrigger.includes("p_token !~ '^[A-Za-z0-9_-]{43}$'"), 'invite acceptance checks one token')
+
+function walk(dir: string, found: string[] = []) {
+    for (const entry of readdirSync(dir)) {
+        const path = join(dir, entry)
+        if (statSync(path).isDirectory()) {
+            if (entry !== 'node_modules' && entry !== '.next') walk(path, found)
+        } else if (/\.(ts|tsx)$/.test(entry)) {
+            found.push(path)
+        }
+    }
+    return found
+}
+
+for (const path of [...walk(join(root, 'src/app')), ...walk(join(root, 'src/components'))]) {
+    const source = readFileSync(path, 'utf8')
+    if (!source.includes("'use client'") && !source.includes('"use client"')) continue
+    assert(!source.includes('supabase/client'), `${path} does not query Supabase from the browser`)
+    assert(!source.includes('encryption_key'), `${path} does not handle file keys`)
+    assert(!source.includes('storage_path'), `${path} does not handle object paths`)
+}
+
+for (const path of walk(join(root, 'src'))) {
+    if (path.endsWith(`${join('supabase', 'client.ts')}`) || path.endsWith('vault.test.ts')) continue
+    const source = readFileSync(path, 'utf8')
+    assert(
+        !source.includes("from '@/lib/supabase/client'") && !source.includes("from './supabase/client'"),
+        `${path} does not import the browser Supabase client`,
+    )
+}
+
+const csp = readFileSync(join(root, 'vercel.json'), 'utf8')
+assert(csp.includes("connect-src 'self'"), 'CSP connect-src is this app')
+assert(!csp.includes('supabase.co'), 'CSP does not connect to Supabase')
+assert(!csp.includes('unsafe-eval'), 'CSP does not allow unsafe-eval')
+
+const landing = readFileSync(join(root, 'src/app/page.tsx'), 'utf8')
+assert(!/never leave your device/i.test(landing), 'landing page does not claim keys stay on the device')
+assert(!/zero-knowledge/i.test(landing), 'landing page does not claim zero-knowledge')
+assert(!/client-side encryption/i.test(landing), 'landing page does not claim client-side encryption')
+
+if (failed > 0) {
+    console.error(`${failed} failed`)
+    process.exit(1)
+}
+console.log('All vault security tests passed')

@@ -169,7 +169,7 @@ Users should:
 4. They will automatically appear in Memories > Photos & Videos tab
 
 ### Password Encryption
-Unlike files, passwords are currently stored in plain text in the database (though Supabase encrypts at rest). For production, consider implementing client-side encryption similar to the file encryption system.
+Passwords are encrypted on the server before insert. The Memories page receives the decrypted password through a server action, and the database stores ciphertext.
 
 ---
 

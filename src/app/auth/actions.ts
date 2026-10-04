@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { acceptBeneficiaryInvite } from '@/lib/vault/invites'
+import { isInviteToken } from '@/lib/vault/tokens'
 import { z } from 'zod'
 
 const loginSchema = z.object({
@@ -42,6 +44,19 @@ export async function login(formData: FormData) {
         return { error: 'Invalid email or password' }
     }
 
+    const inviteToken = formData.get('inviteToken')
+    if (isInviteToken(inviteToken)) {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+            try {
+                await acceptBeneficiaryInvite(supabase, inviteToken, user.id)
+            } catch {
+                revalidatePath('/', 'layout')
+                redirect('/dashboard?invite=invalid')
+            }
+        }
+    }
+
     revalidatePath('/', 'layout')
     redirect('/dashboard')
 }
@@ -60,7 +75,7 @@ export async function signup(formData: FormData) {
         return { error: messages.join('. ') }
     }
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
         email: parsed.data.email,
         password: parsed.data.password,
         options: {
@@ -75,8 +90,21 @@ export async function signup(formData: FormData) {
         return { error: 'Failed to create account. Please try again.' }
     }
 
+    const inviteToken = formData.get('inviteToken')
+    if (isInviteToken(inviteToken) && data.user) {
+        try {
+            await acceptBeneficiaryInvite(supabase, inviteToken, data.user.id)
+        } catch {
+            revalidatePath('/', 'layout')
+            return {
+                success: true,
+                inviteError: 'Account created, but the invitation could not be accepted. Use the email address that received the invite.',
+            }
+        }
+    }
+
     revalidatePath('/', 'layout')
-    return { success: true }
+    return { success: true, inviteError: undefined }
 }
 
 export async function logout() {
