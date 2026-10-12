@@ -103,7 +103,7 @@ export default function Home() {
             </h2>
             <p className="mt-4 text-muted-foreground">
               A complete platform for managing your digital legacy with
-              military-grade security.
+              server-side AES-256-GCM encryption.
             </p>
           </div>
           <div className="mt-16 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -304,6 +304,10 @@ export default function Home() {
                 <FolderLock className="h-4 w-4" />
               </div>
               <span className="text-sm font-semibold">Legacy Vault</span>
+            </div>
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <Link href="/privacy" className="hover:underline">Privacy</Link>
+              <Link href="/terms" className="hover:underline">Terms</Link>
             </div>
             <p className="text-sm text-muted-foreground">
               &copy; {new Date().getFullYear()} Legacy Vault. Your legacy, secured.
