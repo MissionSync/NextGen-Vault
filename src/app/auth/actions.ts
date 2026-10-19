@@ -132,6 +132,42 @@ async function requestOrigin(): Promise<string | null> {
     return `${proto}://${host}`
 }
 
+const resendEmailSchema = z.string().email('Enter the email address you used to sign up.')
+
+/** Sends another signup confirmation email. Supabase Auth supports this via auth.resend. */
+export async function resendSignupConfirmation(formData: FormData) {
+    const parsed = resendEmailSchema.safeParse(formData.get('email'))
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message ?? 'Enter a valid email address.' }
+    }
+
+    try {
+        const supabase = await createClient()
+        const origin = await requestOrigin()
+        const { error } = await supabase.auth.resend({
+            type: 'signup',
+            email: parsed.data,
+            options: {
+                emailRedirectTo: origin ? `${origin}/auth/callback` : undefined,
+            },
+        })
+
+        if (error) {
+            console.error('Resend confirmation error:', error.code, error.message)
+            if (error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit') {
+                return { error: 'Too many attempts. Wait a minute and try again.' }
+            }
+        }
+    } catch (error) {
+        console.error('Resend confirmation failed:', error)
+        return { error: 'We could not send a confirmation email right now. Try again later or contact support@nextgen-vault.com.' }
+    }
+
+    return {
+        message: 'If that address still needs confirmation, we sent a new link. Check your inbox and spam, then open the newest link. If you already confirmed this email, sign in.',
+    }
+}
+
 export async function logout() {
     const supabase = await createClient()
     await supabase.auth.signOut()
