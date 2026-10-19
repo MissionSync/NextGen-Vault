@@ -228,7 +228,7 @@ vercel env add VAR_NAME
 
 ## Security Notes
 
-- Files are encrypted client-side using AES-GCM 256-bit before upload
+- Files and passwords are encrypted on the server with AES-256-GCM before they are stored. The browser does not receive key material. This is not client-side encryption.
 - Row Level Security (RLS) enforces user data isolation
 - Storage bucket is private with RLS policies
 - Security headers configured in `vercel.json`

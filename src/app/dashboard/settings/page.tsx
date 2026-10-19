@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Badge } from '@/components/ui/badge'
 import { Loader2, Save, ShieldAlert } from 'lucide-react'
 import { getLegacySettings, updateLegacySettings } from '@/app/vault/settings'
 import { listBeneficiaries } from '@/app/vault/sharing'
@@ -85,15 +86,19 @@ export default function SettingsPage() {
 
             <Card>
                 <CardHeader>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <ShieldAlert className="h-5 w-5 text-amber-500" />
                         <CardTitle>Legacy Transfer Protocol</CardTitle>
+                        <Badge variant="secondary">Coming soon</Badge>
                     </div>
                     <CardDescription>
-                        Configure what happens to your vault when you are no longer able to access it.
+                        Coming soon. You can save these preferences now. Nothing sends check-in emails or releases vault access.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
+                    <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                        Coming soon. Saving a check-in interval, a release delay, or a beneficiary does not send email and does not grant access.
+                    </p>
                     <div className="grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
                             <Label htmlFor="delay">Activation Delay (Days)</Label>
@@ -106,8 +111,7 @@ export default function SettingsPage() {
                                 onChange={(e) => setDelayDays(parseInt(e.target.value))}
                             />
                             <p className="text-xs text-muted-foreground">
-                                How long we should wait after a beneficiary requests access before granting it.
-                                We will email you daily during this period.
+                                Saved for later. This delay is not applied until automatic release ships.
                             </p>
                         </div>
 
@@ -122,7 +126,7 @@ export default function SettingsPage() {
                                 onChange={(e) => setEmailFreq(parseInt(e.target.value))}
                             />
                             <p className="text-xs text-muted-foreground">
-                                How often we should email you to verify you are active.
+                                Saved for later. Check-in emails are not sent yet.
                             </p>
                         </div>
                     </div>
@@ -142,7 +146,7 @@ export default function SettingsPage() {
                             </SelectContent>
                         </Select>
                         <p className="text-xs text-muted-foreground">
-                            This person will receive full ownership of your vault if the protocol is activated.
+                            Saved for later. Choosing a person does not grant them access.
                         </p>
                     </div>
 

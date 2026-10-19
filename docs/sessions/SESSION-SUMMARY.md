@@ -2,7 +2,7 @@
 
 ## What Was Built
 
-I've implemented a **complete file upload system** with end-to-end encryption for Legacy Vault. Here's what's now ready:
+I've implemented a **complete file upload system** with server-side AES-256-GCM encryption for Legacy Vault. Here's what's now ready:
 
 ### 🎉 New Features
 
@@ -16,7 +16,7 @@ I've implemented a **complete file upload system** with end-to-end encryption fo
 - Visual feedback during upload
 
 #### 2. **Storage Library** (`storage.ts`)
-- **Client-side encryption** before upload (AES-GCM 256-bit)
+- **Server-side AES-256-GCM encryption** before the file is stored
 - Automatic file upload to Supabase Storage
 - File download with decryption
 - File deletion (storage + database)

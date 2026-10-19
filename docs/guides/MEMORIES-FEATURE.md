@@ -88,14 +88,14 @@ Navigate to: `http://localhost:3000/dashboard/memories`
 ## 🔒 Security Considerations
 
 ### Password Storage
-- **NOT encrypted client-side** (unlike files)
-- Stored in plain text in database (Supabase encrypts at rest)
+- Encrypted on the server with AES-256-GCM before they are stored
+- The server holds the master key. This is not client-side encryption
 - Protected by RLS policies
-- Only accessible by the owner
+- Decrypted by the app for the account owner
 
 ### Recommendations for Production
 Consider implementing:
-1. **Client-side encryption** for passwords (like files)
+1. **Master-key storage** outside a plain environment variable
 2. **Master password** for additional security layer
 3. **2FA** for accessing Memories page
 4. **Password strength indicator**
@@ -104,7 +104,7 @@ Consider implementing:
 ## 🚀 Future Enhancements
 
 ### Phase 1 (Recommended)
-- [ ] Client-side encryption for passwords
+- [x] Server-side encryption for passwords
 - [ ] Password generator
 - [ ] Password strength indicator
 - [ ] Search/filter passwords
