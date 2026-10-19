@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useEffect, Suspense } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -349,6 +350,16 @@ function BillingContent() {
                     </CardContent>
                 </Card>
             )}
+
+            <p className="text-center text-xs text-muted-foreground">
+                <Link href="/terms" className="underline">Terms</Link>
+                {' · '}
+                <Link href="/privacy" className="underline">Privacy</Link>
+                {' · '}
+                <Link href="/security" className="underline">Security</Link>
+                {' · '}
+                Templates for legal review. Contact support@nextgen-vault.com.
+            </p>
         </div>
     )
 }

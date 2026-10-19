@@ -147,6 +147,13 @@ function SignupForm() {
                     </form>
                 </CardContent>
                 <CardFooter className="flex flex-col space-y-4 text-center">
+                    <p className="text-xs text-muted-foreground">
+                        By creating an account you agree to the{' '}
+                        <Link href="/terms" className="underline">Terms</Link>,{' '}
+                        <Link href="/privacy" className="underline">Privacy Policy</Link>, and{' '}
+                        <Link href="/security" className="underline">Security</Link> notes.
+                        Those pages are templates for legal review.
+                    </p>
                     <div className="text-sm text-muted-foreground">
                         Already have an account?{' '}
                         <Link href={inviteToken ? `/login?invite=${encodeURIComponent(inviteToken)}` : '/login'} className="text-primary hover:underline font-medium">
