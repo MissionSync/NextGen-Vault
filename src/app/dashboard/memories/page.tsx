@@ -260,7 +260,7 @@ export default function MemoriesPage() {
                                 <p className="text-muted-foreground text-center">
                                     No social media logins saved yet.
                                     <br />
-                                    Click "Add Social Media Login" to get started.
+                                    Click Add Social Media Login to get started.
                                 </p>
                             </CardContent>
                         </Card>
@@ -388,7 +388,7 @@ export default function MemoriesPage() {
                                 <p className="text-muted-foreground text-center">
                                     No passwords saved yet.
                                     <br />
-                                    Click "Add Password" to get started.
+                                    Click Add Password to get started.
                                 </p>
                             </CardContent>
                         </Card>
@@ -447,7 +447,7 @@ export default function MemoriesPage() {
                                 <p className="text-muted-foreground text-center">
                                     No photos or videos yet.
                                     <br />
-                                    Upload media files from the Files page and categorize them as "Photos" or "Videos".
+                                    Upload media files from the Files page and categorize them as Photos or Videos.
                                 </p>
                             </CardContent>
                         </Card>
