@@ -2,7 +2,7 @@
 
 **Secure Digital Legacy Management Platform**
 
-[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)](https://www.typescriptlang.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend-green)](https://supabase.com/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -57,7 +57,7 @@
 
 ### Frontend
 
-- **[Next.js 15](https://nextjs.org/)** - React framework with App Router
+- **[Next.js 16](https://nextjs.org/)** - React framework with App Router
 - **[TypeScript](https://www.typescriptlang.org/)** - Type-safe development
 - **[Tailwind CSS](https://tailwindcss.com/)** - Utility-first styling
 - **[shadcn/ui](https://ui.shadcn.com/)** - Beautiful, accessible components
@@ -198,7 +198,6 @@ web/
 - ✅ **Server-side encryption** - Files and passwords are encrypted before they are stored. API responses omit key material.
 - ✅ **HTTPS only** - All traffic encrypted in transit
 - ✅ **Security headers** - XSS, CSRF, and clickjacking protection
-- ✅ **Rate limiting** - API abuse prevention
 
 ---
 
@@ -253,6 +252,12 @@ npm start
 
 # Lint code
 npm run lint
+
+# Typecheck
+npm run typecheck
+
+# Unit tests
+npm test
 ```
 
 ---
