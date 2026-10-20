@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { AuthCodeErrorForm } from './auth-code-error-form'
 
 export const metadata: Metadata = {
-    title: 'Link expired | Legacy Vault',
+    title: 'Link expired',
     description: 'This confirmation link has expired. Request a new confirmation email.',
 }
 

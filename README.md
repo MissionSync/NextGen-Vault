@@ -1,13 +1,13 @@
-# Legacy Vault
+# NextGen Vault
 
-**Secure Digital Legacy Management Platform**
+**NextGen Vault: your secure legacy vault**
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)](https://www.typescriptlang.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend-green)](https://supabase.com/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Legacy Vault** is a secure SaaS platform that allows users to store important files, documents, passwords, and memories to be passed on to trusted beneficiaries. Built with enterprise-grade security and modern web technologies.
+> **NextGen Vault** is a secure legacy vault for important files, documents, passwords, and memories to be passed on to trusted beneficiaries. Built with enterprise-grade security and modern web technologies.
 
 🌐 **Live Demo**: [nextgen-vault.com](https://nextgen-vault.com)
 

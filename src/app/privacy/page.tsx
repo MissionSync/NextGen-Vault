@@ -1,14 +1,15 @@
 import type { Metadata } from 'next'
 import { LegalDocument, LegalSection } from '@/components/legal-document'
+import { PRODUCT_NAME } from '@/lib/product'
 
-export const metadata: Metadata = { title: 'Privacy Policy | Legacy Vault' }
+export const metadata: Metadata = { title: 'Privacy Policy' }
 
 export default function PrivacyPage() {
     return (
         <LegalDocument title="Privacy Policy">
             <p>
                 Template for legal review. This draft describes how Poietes LLC (&quot;we&quot;) handles information
-                when you use Legacy Vault at nextgen-vault.com. Poietes LLC
+                when you use {PRODUCT_NAME} at nextgen-vault.com. Poietes LLC
                 (<a className="underline" href="https://poietes.org">https://poietes.org</a>) is the owner of the
                 service. Counsel should confirm this draft before it is treated as a binding policy.
             </p>
