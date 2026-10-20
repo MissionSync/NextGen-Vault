@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isBeneficiaryAccessMode, type BeneficiaryAccessMode } from './beneficiary-access'
 import { isInviteToken } from './tokens'
 import { isUuid } from './policy'
 
@@ -14,7 +15,7 @@ export async function issueBeneficiaryInvite(
 
     const { data: beneficiary, error: fetchError } = await supabase
         .from('beneficiaries')
-        .select('id, name, email, status')
+        .select('id, name, email, status, access_mode')
         .eq('id', beneficiaryId)
         .eq('user_id', ownerId)
         .single()
@@ -35,10 +36,14 @@ export async function issueBeneficiaryInvite(
     }
 
     const inviteLink = `${appUrl.replace(/\/$/, '')}/signup?invite=${token}`
+    const accessMode: BeneficiaryAccessMode = isBeneficiaryAccessMode(beneficiary.access_mode)
+        ? beneficiary.access_mode
+        : 'on_release'
     return {
         name: beneficiary.name as string,
         email: beneficiary.email as string,
         inviteLink,
+        accessMode,
     }
 }
 

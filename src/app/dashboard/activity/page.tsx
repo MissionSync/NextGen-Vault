@@ -30,7 +30,8 @@ const ACTION_TYPES = [
     { value: 'upload', label: 'File Uploads' },
     { value: 'delete', label: 'File Deletions' },
     { value: 'add', label: 'Beneficiary Added' },
-    { value: 'remove', label: 'Beneficiary Removed' },
+    { value: 'revoke', label: 'Beneficiary Removed' },
+    { value: 'release', label: 'Access Released' },
     { value: 'invite', label: 'Invitations Sent' },
     { value: 'update', label: 'Settings Updated' },
 ]
@@ -82,7 +83,11 @@ export default function ActivityPage() {
                     description = `Added beneficiary: ${meta.name}`
                     break
                 case 'remove':
+                case 'revoke':
                     description = `Removed beneficiary: ${meta.name}`
+                    break
+                case 'release':
+                    description = `Released vault access to: ${meta.name}`
                     break
                 case 'invite':
                     description = `Sent invitation to: ${meta.email}`
@@ -120,7 +125,8 @@ export default function ActivityPage() {
         if (action === 'upload') return <Upload className="h-4 w-4 text-blue-500" />
         if (action === 'delete') return <Trash2 className="h-4 w-4 text-red-500" />
         if (action === 'add') return <UserPlus className="h-4 w-4 text-green-500" />
-        if (action === 'remove') return <UserMinus className="h-4 w-4 text-red-500" />
+        if (action === 'remove' || action === 'revoke') return <UserMinus className="h-4 w-4 text-red-500" />
+        if (action === 'release') return <UserPlus className="h-4 w-4 text-green-500" />
         if (action === 'invite') return <Mail className="h-4 w-4 text-purple-500" />
         if (action === 'update') return <SettingsIcon className="h-4 w-4 text-orange-500" />
         return <Activity className="h-4 w-4 text-gray-500" />
@@ -137,7 +143,10 @@ export default function ActivityPage() {
             case 'add':
                 return <span>Added beneficiary <span className="font-medium">{meta.name}</span></span>
             case 'remove':
+            case 'revoke':
                 return <span>Removed beneficiary <span className="font-medium">{meta.name}</span></span>
+            case 'release':
+                return <span>Released vault access to <span className="font-medium">{meta.name}</span></span>
             case 'invite':
                 return <span>Sent invitation to <span className="font-medium">{meta.email}</span></span>
             case 'update':

@@ -20,6 +20,8 @@ import {
     storageObjectPath,
 } from './policy'
 import { isInviteToken } from './tokens'
+import { accessSentence, assertInviteAcknowledged, immediateAccessSentence } from './beneficiary-access'
+import { beneficiaryInviteHtml } from './beneficiary-email'
 import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '../auth/credentials'
 
 if (typeof globalThis.crypto === 'undefined') {
@@ -243,6 +245,64 @@ assert(!isObfuscatedExistingUser([{ id: '1' }]), 'a new identity is a new accoun
 const signupPage = readFileSync(join(root, 'src/app/signup/page.tsx'), 'utf8')
 assert(signupPage.includes('minLength={10}'), 'signup field requires 10 characters')
 assert(!signupPage.includes('at least 6 characters'), 'signup copy no longer says 6 characters')
+
+const adaName = 'Ada Lovelace'
+const immediateSentence = immediateAccessSentence(adaName)
+assert(immediateSentence === 'Once Ada Lovelace accepts, they can view and download all files in this vault.', 'immediate access sentence names the beneficiary')
+assert(accessSentence('on_release', adaName).includes('only after you release access'), 'on_release sentence waits for release')
+assertThrows(() => assertInviteAcknowledged(false), 'invite is blocked without the access checkbox')
+assertThrows(() => assertInviteAcknowledged(undefined), 'invite is blocked when acknowledgement is missing')
+assertInviteAcknowledged(true)
+
+const immediateEmail = beneficiaryInviteHtml({
+    name: '<Ada>',
+    inviteLink: 'https://example.com/signup?invite=abc',
+    accessMode: 'immediate',
+    productName: 'Legacy Vault',
+})
+assert(immediateEmail.includes(escapeHtml(immediateAccessSentence('<Ada>'))), 'immediate invite email contains the access sentence')
+assert(immediateEmail.includes('&lt;Ada&gt;'), 'beneficiary name is escaped in the invite email')
+assert(!immediateEmail.includes('<Ada>'), 'raw beneficiary name is not inserted into the email')
+const waitingEmail = beneficiaryInviteHtml({
+    name: adaName,
+    inviteLink: 'https://example.com/signup?invite=abc',
+    accessMode: 'on_release',
+    productName: 'Legacy Vault',
+})
+assert(waitingEmail.includes('only after you release access'), 'on_release invite email does not grant access on acceptance')
+assert(!waitingEmail.includes(immediateAccessSentence(adaName)), 'on_release invite email does not claim immediate access')
+
+function acceptFunction(sql: string): string {
+    const start = sql.indexOf('CREATE OR REPLACE FUNCTION public.accept_beneficiary_invite')
+    const end = sql.indexOf('REVOKE ALL ON FUNCTION public.accept_beneficiary_invite')
+    return sql.slice(start, end)
+}
+
+for (const script of ['restore-security.sql', 'fix-signup-trigger.sql']) {
+    const sql = readFileSync(join(databaseDir, script), 'utf8')
+    const acceptSql = acceptFunction(sql)
+    assert(acceptSql.includes("v_access_mode = 'immediate'"), `${script} gates the grant on immediate access`)
+    const outsideImmediate = acceptSql.replace(/IF v_access_mode = 'immediate' THEN[\s\S]*?END IF;/, '')
+    assert(!outsideImmediate.includes('INSERT INTO public.vault_access_grants'), `${script} does not grant access on every acceptance`)
+    assert(sql.includes('release_beneficiary_access'), `${script} installs manual release`)
+    assert(sql.includes("CHECK (access_mode IN ('immediate', 'on_release'))"), `${script} limits access_mode`)
+    assert(/beneficiary_id UUID NOT NULL REFERENCES beneficiaries\(id\) ON DELETE CASCADE/.test(sql), `${script} deletes the grant when the beneficiary is removed`)
+}
+
+const inviteRoute = readFileSync(join(root, 'src/app/api/beneficiaries/invite/route.ts'), 'utf8')
+assert(inviteRoute.includes('assertInviteAcknowledged'), 'invite route requires the access acknowledgement')
+assert(inviteRoute.includes('beneficiaryInviteHtml'), 'invite route sends the access sentence')
+const sharingSource = readFileSync(join(root, 'src/app/vault/sharing.ts'), 'utf8')
+assert(sharingSource.includes("'release'"), 'releasing access is logged')
+assert(sharingSource.includes("'revoke'"), 'revoking a beneficiary is logged')
+const beneficiariesPage = readFileSync(join(root, 'src/app/dashboard/beneficiaries/page.tsx'), 'utf8')
+assert(beneficiariesPage.includes('they can view and download all files in this vault'), 'beneficiaries page states immediate access plainly')
+assert(beneficiariesPage.includes('Release access now'), 'owner can release access')
+const addDialog = readFileSync(join(root, 'src/components/add-beneficiary-dialog.tsx'), 'utf8')
+assert(addDialog.includes('accessSentence'), 'add beneficiary dialog states when access starts')
+const inviteDialog = readFileSync(join(root, 'src/components/invite-beneficiary-dialog.tsx'), 'utf8')
+assert(inviteDialog.includes('acknowledgedAccess: true'), 'the invite dialog sends the checkbox confirmation')
+assert(inviteDialog.includes('disabled={loading || !acknowledged}'), 'the invite cannot be sent with the checkbox clear')
 
 if (failed > 0) {
     console.error(`${failed} failed`)
