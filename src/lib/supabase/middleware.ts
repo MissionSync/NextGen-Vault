@@ -49,9 +49,25 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(new URL('/login', request.url))
     }
 
+    const firmInvite = request.nextUrl.searchParams.get('firm_invite')
+    if ((pathname === '/login' || pathname === '/signup') && firmInvite) {
+        if (!isInviteToken(firmInvite)) {
+            return NextResponse.redirect(new URL('/invite/firm-invalid', request.url))
+        }
+        if (user) {
+            const acceptUrl = new URL('/invite/firm', request.url)
+            acceptUrl.searchParams.set('firm_invite', firmInvite)
+            return NextResponse.redirect(acceptUrl)
+        }
+        const { data, error } = await supabase.rpc('firm_invite_is_open', { p_token: firmInvite })
+        if (error || data !== true) {
+            return NextResponse.redirect(new URL('/invite/firm-invalid', request.url))
+        }
+    }
+
     // Redirect logged-in users away from auth pages.
     // An invite token is accepted on the server before the dashboard loads.
-    if ((request.nextUrl.pathname === '/login' || request.nextUrl.pathname === '/signup') && user) {
+    if ((pathname === '/login' || pathname === '/signup') && user) {
         const invite = request.nextUrl.searchParams.get('invite')
         if (isInviteToken(invite)) {
             const acceptUrl = new URL('/invite/accept', request.url)

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 const faqs = [
     {
         question: 'Can our firm see what is in a client vault?',
-        answer: 'No. Firm features are being built so your staff see seat and invitation status only, not documents or passwords. Clients control their own vault.',
+        answer: 'No. Firm staff see seat and invitation status, and whether a client has uploaded at least one file. They do not see documents, file names, or passwords. Clients control their own vault.',
     },
     {
         question: 'Is this zero-knowledge / end-to-end encrypted?',
@@ -228,7 +228,7 @@ export default function ForFirmsPage() {
                                     </TableRow>
                                     <TableRow>
                                         <TableCell className="font-medium">Added during the pilot</TableCell>
-                                        <TableCell>Firm branding, client invitations, seat dashboard, and full export are marked Coming soon until they ship</TableCell>
+                                        <TableCell>Firm branding and full export are marked Coming soon until they ship. Client invitations and the seat dashboard are live.</TableCell>
                                     </TableRow>
                                     <TableRow>
                                         <TableCell className="font-medium">Who it&apos;s for</TableCell>

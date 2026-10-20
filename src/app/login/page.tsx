@@ -15,6 +15,7 @@ function LoginForm() {
     const searchParams = useSearchParams()
     const emailParam = searchParams.get('email')
     const inviteToken = searchParams.get('invite') || ''
+    const firmInvite = searchParams.get('firm_invite') || ''
     const [isLoading, setIsLoading] = useState(false)
 
     const handleSubmit = async (formData: FormData) => {
@@ -48,9 +49,15 @@ function LoginForm() {
             <CardContent>
                 <form action={handleSubmit} className="space-y-4">
                     {inviteToken && <input type="hidden" name="inviteToken" value={inviteToken} />}
+                    {firmInvite && <input type="hidden" name="firmInvite" value={firmInvite} />}
                     {inviteToken && (
                         <p className="text-sm text-muted-foreground">
                             Sign in with the email address that received the vault invitation.
+                        </p>
+                    )}
+                    {firmInvite && (
+                        <p className="text-sm text-muted-foreground">
+                            Sign in with the email address that received the firm invitation.
                         </p>
                     )}
                     <div className="space-y-2">
@@ -98,7 +105,7 @@ function LoginForm() {
             <CardFooter className="flex flex-col space-y-4 text-center">
                 <div className="text-sm text-muted-foreground">
                     Don&apos;t have an account?{' '}
-                        <Link href={inviteToken ? `/signup?invite=${encodeURIComponent(inviteToken)}` : '/signup'} className="text-primary hover:underline font-medium">
+                        <Link href={firmInvite ? `/signup?firm_invite=${encodeURIComponent(firmInvite)}` : inviteToken ? `/signup?invite=${encodeURIComponent(inviteToken)}` : '/signup'} className="text-primary hover:underline font-medium">
                         Create one
                     </Link>
                 </div>

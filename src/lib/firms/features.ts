@@ -18,8 +18,8 @@ export const FIRM_STEPS: FirmFeature[] = [
     {
         id: 'client-invites',
         title: 'Invite clients',
-        body: 'Send each client a branded invitation from your firm dashboard. Each invited client who sets up an account uses one of your vault seats.',
-        status: 'coming_soon',
+        body: 'Send each client an invitation from your firm dashboard. Each invited client who sets up an account uses one of your vault seats. Firm branding on that email is still coming soon.',
+        status: 'live',
     },
     {
         id: 'clients-fill',
@@ -30,8 +30,8 @@ export const FIRM_STEPS: FirmFeature[] = [
     {
         id: 'progress',
         title: 'You see progress, not contents',
-        body: 'Your dashboard shows which clients have accepted and started. It does not give firm staff access to what is inside a client vault.',
-        status: 'coming_soon',
+        body: 'Your dashboard shows which clients have accepted and whether they have uploaded a file. It does not give firm staff access to what is inside a client vault.',
+        status: 'live',
     },
 ]
 
@@ -89,7 +89,7 @@ export const FIRM_FEATURES: FirmFeature[] = [
         id: 'seats',
         title: 'Client invitations and a seat dashboard',
         body: 'Invite clients from the firm dashboard and see which seats are in use.',
-        status: 'coming_soon',
+        status: 'live',
     },
     {
         id: 'full-export',

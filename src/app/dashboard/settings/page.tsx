@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Loader2, Save, ShieldAlert } from 'lucide-react'
+import { getConnectedFirm, leaveFirm } from '@/app/firm/actions'
 import { getLegacySettings, updateLegacySettings } from '@/app/vault/settings'
 import { listBeneficiaries } from '@/app/vault/sharing'
 import { Beneficiary } from '@/types'
@@ -23,6 +24,8 @@ export default function SettingsPage() {
     const [delayDays, setDelayDays] = useState(14)
     const [emailFreq, setEmailFreq] = useState(3)
     const [selectedBeneficiary, setSelectedBeneficiary] = useState<string>('')
+    const [firmName, setFirmName] = useState<string | null>(null)
+    const [leavingFirm, setLeavingFirm] = useState(false)
 
     useEffect(() => {
         loadData()
@@ -31,10 +34,12 @@ export default function SettingsPage() {
     const loadData = async () => {
         try {
             setLoading(true)
-            const [settingsData, beneficiariesData] = await Promise.all([
+            const [settingsData, beneficiariesData, connectedFirm] = await Promise.all([
                 getLegacySettings(),
-                listBeneficiaries()
+                listBeneficiaries(),
+                getConnectedFirm(),
             ])
+            setFirmName(connectedFirm)
 
             setSettings(settingsData)
             setBeneficiaries(beneficiariesData)
@@ -83,6 +88,35 @@ export default function SettingsPage() {
                 <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
                 <p className="text-muted-foreground">Manage your account and legacy preferences.</p>
             </div>
+
+            {firmName && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Connected firm</CardTitle>
+                        <CardDescription>
+                            Disconnect from {firmName}. Your vault stays yours, and the firm seat is freed.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Button
+                            variant="outline"
+                            disabled={leavingFirm}
+                            onClick={async () => {
+                                setLeavingFirm(true)
+                                const result = await leaveFirm()
+                                setLeavingFirm(false)
+                                if (result.error) {
+                                    alert(result.error)
+                                    return
+                                }
+                                setFirmName(null)
+                            }}
+                        >
+                            Disconnect from {firmName}
+                        </Button>
+                    </CardContent>
+                </Card>
+            )}
 
             <Card>
                 <CardHeader>

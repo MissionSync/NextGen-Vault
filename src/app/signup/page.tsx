@@ -13,6 +13,7 @@ import { FolderLock, Loader2, CheckCircle2 } from 'lucide-react'
 function SignupForm() {
     const searchParams = useSearchParams()
     const inviteToken = searchParams.get('invite') || ''
+    const firmInvite = searchParams.get('firm_invite') || ''
     const [isLoading, setIsLoading] = useState(false)
     const [isSuccess, setIsSuccess] = useState(false)
     const [inviteError, setInviteError] = useState<string | null>(null)
@@ -94,9 +95,15 @@ function SignupForm() {
                     )}
                     <form action={handleSubmit} className="space-y-4">
                         {inviteToken && <input type="hidden" name="inviteToken" value={inviteToken} />}
+                        {firmInvite && <input type="hidden" name="firmInvite" value={firmInvite} />}
                         {inviteToken && (
                             <p className="text-sm text-muted-foreground">
                                 This signup accepts one vault invitation. Use the email address that received it.
+                            </p>
+                        )}
+                        {firmInvite && (
+                            <p className="text-sm text-muted-foreground">
+                                Use the email address that received the firm invitation.
                             </p>
                         )}
                         <div className="space-y-2">
@@ -156,7 +163,7 @@ function SignupForm() {
                     </p>
                     <div className="text-sm text-muted-foreground">
                         Already have an account?{' '}
-                        <Link href={inviteToken ? `/login?invite=${encodeURIComponent(inviteToken)}` : '/login'} className="text-primary hover:underline font-medium">
+                        <Link href={firmInvite ? `/login?firm_invite=${encodeURIComponent(firmInvite)}` : inviteToken ? `/login?invite=${encodeURIComponent(inviteToken)}` : '/login'} className="text-primary hover:underline font-medium">
                             Sign in
                         </Link>
                     </div>
