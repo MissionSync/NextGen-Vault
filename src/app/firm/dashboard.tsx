@@ -71,9 +71,16 @@ export function FirmDashboard({
                     <h1 className="text-3xl font-bold tracking-tight">{firmName}</h1>
                     <p className="mt-2 text-sm text-muted-foreground">{seatsUsed} of {seatLimit} seats used</p>
                 </div>
-                <form action={logout}>
-                    <Button type="submit" variant="outline">Log out</Button>
-                </form>
+                <div className="flex items-center gap-2">
+                    {role === 'owner' && (
+                        <Button variant="outline" asChild>
+                            <Link href="/firm/settings">Branding</Link>
+                        </Button>
+                    )}
+                    <form action={logout}>
+                        <Button type="submit" variant="outline">Log out</Button>
+                    </form>
+                </div>
             </div>
             <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground">
                 This dashboard shows invitation status and whether a client has uploaded at least one file. It does not show file names, passwords, or beneficiaries.

@@ -13,12 +13,12 @@ export const FIRM_STEPS: FirmFeature[] = [
         id: 'firm-setup',
         title: 'Set up your firm',
         body: 'Add your firm name, logo, and brand color once.',
-        status: 'coming_soon',
+        status: 'live',
     },
     {
         id: 'client-invites',
         title: 'Invite clients',
-        body: 'Send each client an invitation from your firm dashboard. Each invited client who sets up an account uses one of your vault seats. Firm branding on that email is still coming soon.',
+        body: 'Send each client an invitation from your firm dashboard. The email shows your firm name. Each invited client who sets up an account uses one of your vault seats.',
         status: 'live',
     },
     {
@@ -83,7 +83,7 @@ export const FIRM_FEATURES: FirmFeature[] = [
         id: 'branding',
         title: 'Firm branding',
         body: 'Your name, logo, and color on the client vault, login, and emails.',
-        status: 'coming_soon',
+        status: 'live',
     },
     {
         id: 'seats',
