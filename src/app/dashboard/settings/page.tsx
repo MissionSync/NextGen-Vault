@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge'
 import { Loader2, Save, ShieldAlert } from 'lucide-react'
 import { getConnectedFirm, leaveFirm } from '@/app/firm/actions'
+import { ExportVaultButton } from '@/components/export-vault'
 import { getLegacySettings, updateLegacySettings } from '@/app/vault/settings'
 import { listBeneficiaries } from '@/app/vault/sharing'
 import { Beneficiary } from '@/types'
@@ -88,6 +89,18 @@ export default function SettingsPage() {
                 <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
                 <p className="text-muted-foreground">Manage your account and legacy preferences.</p>
             </div>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Download everything</CardTitle>
+                    <CardDescription>
+                        A zip of your decrypted files, a manifest, your activity log, and your beneficiaries.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <ExportVaultButton />
+                </CardContent>
+            </Card>
 
             {firmName && (
                 <Card>
