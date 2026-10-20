@@ -22,6 +22,9 @@ import {
 import { isInviteToken } from './tokens'
 import { accessSentence, assertInviteAcknowledged, immediateAccessSentence } from './beneficiary-access'
 import { beneficiaryInviteHtml } from './beneficiary-email'
+import { firmDemoLink } from '../firms/demo'
+import { FIRM_FEATURES, FIRM_STEPS, featureBadge } from '../firms/features'
+import { FIRM_PAGE_DESCRIPTION, FIRM_PAGE_TITLE, FIRM_PILOT_PRICE } from '../firms/pricing'
 import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '../auth/credentials'
 
 if (typeof globalThis.crypto === 'undefined') {
@@ -157,6 +160,7 @@ assert(!csp.includes('unsafe-eval'), 'CSP does not allow unsafe-eval')
 function assertNoEncryptionClaims(source: string, label: string) {
     const withoutDenials = source
         .replace(/not a zero-knowledge service/gi, '')
+        .replace(/Is this zero-knowledge \/ end-to-end encrypted\?/gi, '')
         .replace(/not client-side encryption/gi, '')
         .replace(/not end-to-end encryption/gi, '')
     assert(!/military-grade/i.test(source), `${label} does not say military-grade`)
@@ -196,7 +200,11 @@ for (const page of ['privacy', 'terms', 'security']) {
     assert(source.includes('https://poietes.org'), `${page} links to poietes.org`)
     assert(/template for legal review/i.test(source), `${page} is marked as a template for legal review`)
 }
-assert(readFileSync(join(root, 'src/app/page.tsx'), 'utf8').includes('href="/security"'), 'footer links to security')
+const publicFooter = readFileSync(join(root, 'src/components/public-footer.tsx'), 'utf8')
+assert(publicFooter.includes('href="/security"'), 'footer links to security')
+assert(publicFooter.includes('src/app/security/page.tsx'), 'security link renders only when that route exists')
+assert(publicFooter.includes('href="/for-firms"'), 'footer links to for firms')
+assert(readFileSync(join(root, 'src/app/page.tsx'), 'utf8').includes('<PublicFooter'), 'landing page uses the shared footer')
 
 const readme = readFileSync(join(root, 'README.md'), 'utf8')
 assert(/Next\.js 16/.test(readme), 'README names Next.js 16')
@@ -303,6 +311,65 @@ assert(addDialog.includes('accessSentence'), 'add beneficiary dialog states when
 const inviteDialog = readFileSync(join(root, 'src/components/invite-beneficiary-dialog.tsx'), 'utf8')
 assert(inviteDialog.includes('acknowledgedAccess: true'), 'the invite dialog sends the checkbox confirmation')
 assert(inviteDialog.includes('disabled={loading || !acknowledged}'), 'the invite cannot be sent with the checkbox clear')
+
+assert(FIRM_PAGE_TITLE === 'NextGen Vault for Firms', 'for-firms title is NextGen Vault for Firms')
+assert(
+    FIRM_PAGE_DESCRIPTION === "Give each client a secure, encrypted vault for their estate documents, carrying your firm's name. Founding-firm pilot: $99/month for 25 client vaults.",
+    'for-firms meta description matches the copy doc',
+)
+assert(FIRM_PILOT_PRICE.label === '$99/mo for 25 vaults (founding-firm pilot)', 'pilot price label is the single display string')
+assert(FIRM_PILOT_PRICE.monthly === '$99 / month', 'pilot table price is $99 / month')
+assert(FIRM_PILOT_PRICE.vaults === '25 client vaults', 'pilot includes 25 client vaults')
+assert(FIRM_PILOT_PRICE.seatLimit === 25, 'pilot seat limit is 25')
+
+const forFirmsPage = readFileSync(join(root, 'src/app/for-firms/page.tsx'), 'utf8')
+assert(forFirmsPage.includes('export const metadata'), 'for-firms exports metadata')
+assert(forFirmsPage.includes('FIRM_PAGE_TITLE'), 'for-firms title comes from the page config')
+assert(forFirmsPage.includes('FIRM_PAGE_DESCRIPTION'), 'for-firms description comes from the page config')
+assert(forFirmsPage.includes('FIRM_PILOT_PRICE.label'), 'for-firms shows the price label from config')
+assert(forFirmsPage.includes('FIRM_PILOT_PRICE.monthly'), 'for-firms shows the monthly price from config')
+assert(forFirmsPage.includes('FIRM_PILOT_PRICE.vaults'), 'for-firms shows the vault count from config')
+assert(!forFirmsPage.includes('$99'), 'for-firms page does not hard-code the price')
+assert(!/Legacy Vault/.test(forFirmsPage), 'for-firms page does not say Legacy Vault')
+assert(!/cal\.com/i.test(forFirmsPage), 'for-firms page does not hard-code a booking URL')
+assert(/server-side AES-256-GCM/.test(forFirmsPage), 'for-firms security copy says server-side AES-256-GCM')
+assert(/not a zero-knowledge service/.test(forFirmsPage), 'for-firms says this is not a zero-knowledge service')
+assert(/no SOC 2 yet/i.test(forFirmsPage), 'for-firms says there is no SOC 2 yet')
+for (const banned of ['retention', 'refund', 'cancellation', 'liability', 'military-grade', 'client-side encryption']) {
+    assert(!new RegExp(banned, 'i').test(forFirmsPage), `for-firms page does not say ${banned}`)
+}
+
+const firmCopy = [
+    forFirmsPage,
+    readFileSync(join(root, 'src/lib/firms/features.ts'), 'utf8'),
+    readFileSync(join(root, 'src/lib/firms/pricing.ts'), 'utf8'),
+].join('\n')
+const firmCopyWithoutAllowList = firmCopy
+    .replace(/not a zero-knowledge service/gi, '')
+    .replace(/Is this zero-knowledge \/ end-to-end encrypted\?/gi, '')
+assert(!/zero-knowledge/i.test(firmCopyWithoutAllowList), 'for-firms zero-knowledge wording is only the allow-listed phrases')
+assert(!/end-to-end/i.test(firmCopyWithoutAllowList), 'for-firms end-to-end wording is only the allow-listed question')
+
+assert(featureBadge('live') === 'Live', 'live features badge says Live')
+assert(featureBadge('coming_soon') === 'Coming soon', 'unshipped features badge says Coming soon')
+assert(FIRM_FEATURES.some((feature) => feature.status === 'coming_soon'), 'some firm features are still coming soon')
+assert(FIRM_STEPS.some((step) => step.status === 'coming_soon'), 'unshipped white-label steps stay coming soon')
+assert(FIRM_FEATURES.find((feature) => feature.id === 'release')?.status === 'live', 'manual release controls are live')
+assert(FIRM_FEATURES.find((feature) => feature.id === 'branding')?.status === 'coming_soon', 'firm branding is not marked live yet')
+assert(FIRM_FEATURES.find((feature) => feature.id === 'full-export')?.status === 'coming_soon', 'full export is not marked live yet')
+
+const unsetDemo = firmDemoLink('')
+assert(unsetDemo.label === 'Email us for a demo', 'missing demo URL asks the visitor to email')
+assert(unsetDemo.href === 'mailto:support@nextgen-vault.com?subject=Firm%20demo', 'missing demo URL uses the support mailbox')
+const setDemo = firmDemoLink('https://example.com/firm-demo')
+assert(setDemo.href === 'https://example.com/firm-demo' && setDemo.label === 'Book a 20-minute demo', 'demo URL comes from NEXT_PUBLIC_FIRM_DEMO_URL')
+assert(readFileSync(join(root, 'src/lib/firms/demo.ts'), 'utf8').includes('NEXT_PUBLIC_FIRM_DEMO_URL'), 'demo helper reads NEXT_PUBLIC_FIRM_DEMO_URL')
+assert(forFirmsPage.includes('firmDemoLink'), 'for-firms demo buttons use the env helper')
+assert(!/cal\.com/i.test(readFileSync(join(root, 'src/lib/firms/demo.ts'), 'utf8')), 'demo helper does not hard-code a booking URL')
+
+const sessionMiddleware = readFileSync(join(root, 'src/lib/supabase/middleware.ts'), 'utf8')
+assert(sessionMiddleware.includes("startsWith('/dashboard')"), 'auth redirect is limited to the dashboard')
+assert(!sessionMiddleware.includes('/for-firms'), 'middleware does not redirect /for-firms')
 
 if (failed > 0) {
     console.error(`${failed} failed`)
