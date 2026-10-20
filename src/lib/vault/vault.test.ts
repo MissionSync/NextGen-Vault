@@ -20,7 +20,7 @@ import {
     storageObjectPath,
 } from './policy'
 import { isInviteToken } from './tokens'
-import { isObfuscatedExistingUser, messageForAuthError, signupPasswordSchema } from '../auth/credentials'
+import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '../auth/credentials'
 
 if (typeof globalThis.crypto === 'undefined') {
     Object.defineProperty(globalThis, 'crypto', { value: webcrypto })
@@ -229,6 +229,14 @@ assert(
     messageForAuthError({ code: 'invalid_credentials', message: 'Invalid login credentials' }, 'login') === 'Invalid email or password',
     'unknown login failures stay generic',
 )
+const resent = messageForResendConfirmation(null)
+assert('message' in resent && resent.message.includes('sent a new link'), 'a successful resend tells the user to check email')
+const resentLimited = messageForResendConfirmation({ code: 'over_email_send_rate_limit', status: 429 })
+assert('error' in resentLimited && resentLimited.error.includes('Wait a minute'), 'resend rate limits are explained')
+const resentOffline = messageForResendConfirmation({ message: 'fetch failed' })
+assert('error' in resentOffline && resentOffline.error.includes('could not send'), 'a failed auth request does not claim the email was sent')
+const resentUnknown = messageForResendConfirmation({ code: 'user_not_found', status: 400, message: 'User not found' })
+assert('message' in resentUnknown, 'an unknown address stays on the check-your-inbox message')
 assert(isObfuscatedExistingUser([]), 'empty identities means the email is already registered')
 assert(!isObfuscatedExistingUser([{ id: '1' }]), 'a new identity is a new account')
 

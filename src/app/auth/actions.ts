@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { isObfuscatedExistingUser, messageForAuthError, signupPasswordSchema } from '@/lib/auth/credentials'
+import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '@/lib/auth/credentials'
 import { acceptBeneficiaryInvite } from '@/lib/vault/invites'
 import { isInviteToken } from '@/lib/vault/tokens'
 import { z } from 'zod'
@@ -152,19 +152,10 @@ export async function resendSignupConfirmation(formData: FormData) {
             },
         })
 
-        if (error) {
-            console.error('Resend confirmation error:', error.code, error.message)
-            if (error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit') {
-                return { error: 'Too many attempts. Wait a minute and try again.' }
-            }
-        }
+        return messageForResendConfirmation(error)
     } catch (error) {
         console.error('Resend confirmation failed:', error)
-        return { error: 'We could not send a confirmation email right now. Try again later or contact support@nextgen-vault.com.' }
-    }
-
-    return {
-        message: 'If that address still needs confirmation, we sent a new link. Check your inbox and spam, then open the newest link. If you already confirmed this email, sign in.',
+        return messageForResendConfirmation({ message: error instanceof Error ? error.message : 'fetch failed', status: 0 })
     }
 }
 

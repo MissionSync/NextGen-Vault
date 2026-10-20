@@ -20,9 +20,9 @@ export function AuthCodeErrorForm() {
         setMessage(null)
         try {
             const result = await resendSignupConfirmation(formData)
-            if (result?.error) {
+            if (result && 'error' in result) {
                 setError(result.error)
-            } else if (result?.message) {
+            } else if (result && 'message' in result) {
                 setMessage(result.message)
             }
         } catch (submitError) {
