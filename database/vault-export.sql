@@ -26,8 +26,9 @@ REVOKE ALL ON FUNCTION public.vault_owner_file_secret(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.vault_owner_file_secret(uuid) TO authenticated;
 
 -- Private bucket for a finished export. The API returns a short-lived signed URL, not the zip bytes.
+-- file_size_limit matches MAX_EXPORT_BYTES in src/lib/vault/export-delivery.ts (under the 50 MiB free-plan cap).
 INSERT INTO storage.buckets (id, name, public, file_size_limit)
-VALUES ('vault-exports', 'vault-exports', false, 220200960)
+VALUES ('vault-exports', 'vault-exports', false, 50331648)
 ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = EXCLUDED.file_size_limit;
 
 DROP POLICY IF EXISTS "Owners can upload their export" ON storage.objects;
@@ -48,3 +49,33 @@ USING (
     bucket_id = 'vault-exports'
     AND (storage.foldername(name))[1] = auth.uid()::text
 );
+
+DROP POLICY IF EXISTS "Owners can delete their export" ON storage.objects;
+CREATE POLICY "Owners can delete their export"
+ON storage.objects FOR DELETE
+TO authenticated
+USING (
+    bucket_id = 'vault-exports'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+);
+
+-- Opportunistic and scheduled cleanup. Signed links last 2 minutes; objects older than 5 minutes are removed.
+CREATE OR REPLACE FUNCTION public.cleanup_expired_vault_exports()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, storage
+AS $$
+DECLARE
+    v_count integer;
+BEGIN
+    DELETE FROM storage.objects
+    WHERE bucket_id = 'vault-exports'
+      AND created_at < NOW() - interval '5 minutes';
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    RETURN v_count;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.cleanup_expired_vault_exports() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.cleanup_expired_vault_exports() TO authenticated;

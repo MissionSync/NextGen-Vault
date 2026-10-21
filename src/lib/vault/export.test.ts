@@ -6,7 +6,17 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { buildVaultExport } from './export-archive'
-import { EXPORT_SIGNED_URL_SECONDS, exportObjectPath, passwordExportAllowed } from './export-delivery'
+import {
+    EXPORT_OBJECT_MAX_AGE_MS,
+    EXPORT_SIGNED_URL_SECONDS,
+    expiredExportObjectNames,
+    exportLimitLabel,
+    exportObjectPath,
+    exportPathOwnedBy,
+    exportTooLargeError,
+    MAX_EXPORT_BYTES,
+    passwordExportAllowed,
+} from './export-delivery'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '../../..')
 const ownerId = '11111111-1111-4111-8111-111111111111'
@@ -30,7 +40,7 @@ function assertThrows(fn: () => unknown, message: string) {
         assert(false, message)
     } catch (error) {
         const text = error instanceof Error ? error.message : String(error)
-        assert(text.includes('200 MB'), message)
+        assert(text === exportTooLargeError(), message)
     }
 }
 
@@ -131,6 +141,8 @@ function mainSync() {
         assert(manifestRows.some((row) => row.includes(digest)), `${path} sha256 is in the manifest`)
     }
     assert(readFileSync(join(dir, 'manifest.csv'), 'utf8').includes('"a, note"'), 'a comma in a description is quoted')
+    assert(archive.byteLength <= MAX_EXPORT_BYTES, 'the sample archive fits under the export cap')
+    assert(readFileSync(join(dir, 'README.txt'), 'utf8').includes(exportLimitLabel()), 'the readme states the export cap')
     rmSync(dir, { recursive: true, force: true })
 
     assert(passwordExportAllowed(false, true) === false, 'passwords stay out when the box is unchecked')
@@ -148,6 +160,18 @@ function mainSync() {
         badFolder = true
     }
     assert(badFolder, 'an export path rejects a non-user folder')
+    assert(MAX_EXPORT_BYTES < 50 * 1024 * 1024, 'the export cap stays under the 50 MB free-plan upload limit')
+    assert(exportTooLargeError().includes(exportLimitLabel()), 'a vault over the cap gets that limit in the message')
+    assert(exportPathOwnedBy(ownerId, firstPath), 'the owner path is deletable')
+    assert(!exportPathOwnedBy(otherId, firstPath), 'another account cannot name this export for deletion')
+    assert(!exportPathOwnedBy(ownerId, `${ownerId}/logo.svg`), 'only a generated zip can be deleted')
+    const now = Date.parse('2026-10-21T12:00:00Z')
+    const expired = expiredExportObjectNames([
+        { name: 'old.zip', createdAt: new Date(now - EXPORT_OBJECT_MAX_AGE_MS - 1000).toISOString() },
+        { name: 'fresh.zip', createdAt: new Date(now - 60 * 1000).toISOString() },
+        { name: '../escape.zip', createdAt: new Date(now - EXPORT_OBJECT_MAX_AGE_MS - 1000).toISOString() },
+    ], now)
+    assert(expired.length === 1 && expired[0] === 'old.zip', 'cleanup selects objects older than a few minutes')
 
     const route = readFileSync(join(root, 'src/app/api/export/route.ts'), 'utf8')
     assert(route.includes('vault_owner_file_secret'), 'export reads the owner-only file secret')
@@ -160,13 +184,24 @@ function mainSync() {
     assert(route.includes('passwordExportAllowed'), 'the password decision is the re-authentication check')
     assert(route.includes("from('vault-exports')"), 'the zip is uploaded to private export storage')
     assert(route.includes('createSignedUrl(path, EXPORT_SIGNED_URL_SECONDS)'), 'the response is a short-lived signed url')
+    assert(route.includes('cleanup_expired_vault_exports'), 'export cleans up expired zip objects')
+    assert(route.includes('expiredExportObjectNames'), 'export removes stored objects older than the retention window')
+    assert(route.includes('export async function DELETE'), 'a finished download can delete its export object')
+    assert(route.includes('exportPathOwnedBy'), 'delete checks the object belongs to the signed-in user')
+    assert(route.includes('MAX_EXPORT_BYTES'), 'the route uses the shared export cap')
+    assert(route.includes('exportTooLargeError()'), 'an oversized vault gets the shared limit message')
+    assert(!route.includes('200 MB'), 'the route does not advertise the old 200 MB cap')
     assert(!route.includes('Content-Disposition'), 'the response is not the zip attachment')
     const button = readFileSync(join(root, 'src/components/export-vault.tsx'), 'utf8')
     assert(button.includes('Download everything'), 'the export button is labeled Download everything')
     assert(button.includes('Include saved passwords (plain text)'), 'the password option is explicit')
     assert(button.includes('Current password'), 'the password option asks for the current password')
     assert(button.includes('payload.url'), 'the button follows the signed download url')
-    assert(!button.includes('response.blob'), 'the button does not read a zip body')
+    assert(button.includes('payload.path'), 'the button deletes the export after the download')
+    assert(button.includes("method: 'DELETE'"), 'the button asks the API to delete the downloaded export')
+    assert(button.includes('exportLimitLabel()'), 'the button shows the shared export cap')
+    assert(!button.includes('200 MB'), 'the button does not advertise the old 200 MB cap')
+    assert(!button.includes('response.blob'), 'the button does not read the API response as a zip body')
     assert(readFileSync(join(root, 'src/app/dashboard/settings/page.tsx'), 'utf8').includes('ExportVaultButton'), 'settings can download everything')
     assert(readFileSync(join(root, 'src/app/dashboard/files/page.tsx'), 'utf8').includes('ExportVaultButton'), 'the files page can download everything')
 }
@@ -192,13 +227,16 @@ async function main() {
             public boolean,
             file_size_limit bigint
         );
+        CREATE TABLE auth.users (id uuid PRIMARY KEY);
         CREATE TABLE storage.objects (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             bucket_id text,
-            name text
+            name text,
+            created_at timestamptz NOT NULL DEFAULT NOW()
         );
         ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
-        GRANT SELECT, INSERT ON storage.objects TO authenticated, anon;
+        GRANT SELECT, INSERT, DELETE ON storage.objects TO authenticated;
+        GRANT SELECT, INSERT ON storage.objects TO anon;
         CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[]
         LANGUAGE sql IMMUTABLE AS $$ SELECT string_to_array(name, '/'); $$;
         CREATE TABLE public.files (
@@ -254,7 +292,7 @@ async function main() {
         `SELECT public, file_size_limit FROM storage.buckets WHERE id = 'vault-exports'`,
     )
     assert(bucket.rows[0]?.public === false, 'vault-exports is not a public bucket')
-    assert(Number(bucket.rows[0]?.file_size_limit) === 220200960, 'vault-exports caps object size')
+    assert(Number(bucket.rows[0]?.file_size_limit) === MAX_EXPORT_BYTES, 'vault-exports uses the shared export cap')
 
     const exportObject = '44444444-4444-4444-8444-444444444444'
     await asUser(
@@ -307,6 +345,44 @@ async function main() {
         anonBlocked = true
     }
     assert(anonBlocked, 'anonymous callers cannot upload an export')
+
+    await asUser(otherId, 'authenticated', `DELETE FROM storage.objects WHERE bucket_id = 'vault-exports'`)
+    const afterOtherDelete = await asUser<{ n: number }>(
+        ownerId,
+        'authenticated',
+        `SELECT count(*)::int AS n FROM storage.objects WHERE id = '${exportObject}'`,
+    )
+    assert(afterOtherDelete[0]?.n === 1, 'another account cannot delete the export object')
+    await asUser(ownerId, 'authenticated', `DELETE FROM storage.objects WHERE id = '${exportObject}'`)
+    const afterOwnerDelete = await asUser<{ n: number }>(
+        ownerId,
+        'authenticated',
+        `SELECT count(*)::int AS n FROM storage.objects WHERE id = '${exportObject}'`,
+    )
+    assert(afterOwnerDelete[0]?.n === 0, 'the owner can delete their export object')
+
+    await db.exec('RESET ROLE')
+    await db.exec(`
+        INSERT INTO storage.objects (bucket_id, name, created_at) VALUES
+            ('vault-exports', '${ownerId}/55555555-5555-4555-8555-555555555555.zip', NOW() - interval '6 minutes'),
+            ('vault-exports', '${ownerId}/66666666-6666-4666-8666-666666666666.zip', NOW());
+    `)
+    await asUser(ownerId, 'authenticated', 'SELECT public.cleanup_expired_vault_exports()')
+    await db.exec('RESET ROLE')
+    const remaining = await db.query<{ name: string }>(
+        `SELECT name FROM storage.objects WHERE bucket_id = 'vault-exports' ORDER BY name`,
+    )
+    assert(remaining.rows.length === 1, 'cleanup removes exports older than five minutes')
+    assert(remaining.rows[0]?.name.endsWith('66666666-6666-4666-8666-666666666666.zip'), 'a fresh export survives cleanup')
+    let anonCleanupBlocked = false
+    try {
+        await asUser(null, 'anon', 'SELECT public.cleanup_expired_vault_exports()')
+    } catch {
+        anonCleanupBlocked = true
+    }
+    assert(anonCleanupBlocked, 'anonymous callers cannot run export cleanup')
+    assert(sql.includes(String(MAX_EXPORT_BYTES)), 'the export SQL uses the shared byte cap')
+    assert(sql.includes("interval '5 minutes'"), 'export SQL deletes objects older than five minutes')
 
     await db.close()
     if (failed > 0) {

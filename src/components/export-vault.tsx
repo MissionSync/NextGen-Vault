@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
+import { EXPORT_SIGNED_URL_SECONDS, exportLimitLabel } from '@/lib/vault/export-delivery'
 
 export function ExportVaultButton() {
     const [includePasswords, setIncludePasswords] = useState(false)
@@ -27,10 +28,31 @@ export function ExportVaultButton() {
                 toast.error(payload?.error || 'The vault could not be exported')
                 return
             }
-            const link = document.createElement('a')
-            link.href = payload.url
-            link.rel = 'noopener'
-            link.click()
+            let downloadedBytes = false
+            try {
+                const downloaded = await fetch(payload.url)
+                if (!downloaded.ok) throw new Error('download failed')
+                const blob = await downloaded.blob()
+                const objectUrl = URL.createObjectURL(blob)
+                const link = document.createElement('a')
+                link.href = objectUrl
+                link.download = 'vault-export.zip'
+                link.click()
+                URL.revokeObjectURL(objectUrl)
+                downloadedBytes = true
+            } catch {
+                const link = document.createElement('a')
+                link.href = payload.url
+                link.rel = 'noopener'
+                link.click()
+            }
+            if (downloadedBytes && typeof payload.path === 'string') {
+                await fetch('/api/export', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: payload.path }),
+                })
+            }
         } catch {
             toast.error('The vault could not be exported')
         } finally {
@@ -64,7 +86,7 @@ export function ExportVaultButton() {
                 </label>
             ) : null}
             <p className="text-sm text-amber-800 dark:text-amber-300">
-                Leave this off unless you want passwords.csv in the archive. That file stores passwords as plain text, and it is included only after you enter your current password. The download link expires in 2 minutes and covers at most 200 MB of file contents.
+                Leave this off unless you want passwords.csv in the archive. That file stores passwords as plain text, and it is included only after you enter your current password. The download link expires in {EXPORT_SIGNED_URL_SECONDS / 60} minutes and covers at most {exportLimitLabel()} of file contents.
             </p>
             <Button type="button" onClick={download} disabled={pending}>
                 {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}

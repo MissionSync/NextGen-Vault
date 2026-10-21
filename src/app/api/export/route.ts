@@ -2,8 +2,16 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { logActivity } from '@/lib/vault/activity-log'
 import { decryptFile, decryptSecret, getMasterKey, isServerEncrypted } from '@/lib/vault/crypto'
-import { buildVaultExport, MAX_EXPORT_PLAINTEXT_BYTES, type ExportFileInput } from '@/lib/vault/export-archive'
-import { EXPORT_SIGNED_URL_SECONDS, exportObjectPath, passwordExportAllowed } from '@/lib/vault/export-delivery'
+import { buildVaultExport, type ExportFileInput } from '@/lib/vault/export-archive'
+import {
+    EXPORT_SIGNED_URL_SECONDS,
+    expiredExportObjectNames,
+    exportObjectPath,
+    exportPathOwnedBy,
+    exportTooLargeError,
+    MAX_EXPORT_BYTES,
+    passwordExportAllowed,
+} from '@/lib/vault/export-delivery'
 
 function cell(value: unknown): string {
     if (value == null) return ''
@@ -16,6 +24,16 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    await supabase.rpc('cleanup_expired_vault_exports')
+    const { data: storedExports } = await supabase.storage.from('vault-exports').list(user.id, { limit: 100 })
+    const staleNames = expiredExportObjectNames(
+        (storedExports || []).map((entry) => ({ name: entry.name, createdAt: entry.created_at })),
+        Date.now(),
+    )
+    if (staleNames.length > 0) {
+        await supabase.storage.from('vault-exports').remove(staleNames.map((name) => `${user.id}/${name}`))
     }
 
     const body = await request.json().catch(() => ({}))
@@ -49,8 +67,8 @@ export async function POST(request: Request) {
 
     const listed = fileRows || []
     const declared = listed.reduce((sum, row) => sum + Number(row.file_size || 0), 0)
-    if (declared > MAX_EXPORT_PLAINTEXT_BYTES) {
-        return NextResponse.json({ error: 'This vault is larger than the 200 MB export limit.' }, { status: 413 })
+    if (declared > MAX_EXPORT_BYTES) {
+        return NextResponse.json({ error: exportTooLargeError() }, { status: 413 })
     }
 
     let masterKey: Buffer
@@ -158,7 +176,7 @@ export async function POST(request: Request) {
         })
     } catch (error) {
         const message = error instanceof Error ? error.message : 'The vault could not be exported'
-        const status = message.includes('200 MB') ? 413 : 500
+        const status = message === exportTooLargeError() ? 413 : 500
         return NextResponse.json({ error: message }, { status })
     }
 
@@ -183,5 +201,25 @@ export async function POST(request: Request) {
         includePasswords,
     })
 
-    return NextResponse.json({ url: signed.signedUrl, expiresIn: EXPORT_SIGNED_URL_SECONDS })
+    return NextResponse.json({ url: signed.signedUrl, path, expiresIn: EXPORT_SIGNED_URL_SECONDS })
+}
+
+export async function DELETE(request: Request) {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const body = await request.json().catch(() => ({}))
+    const path = typeof body?.path === 'string' ? body.path : ''
+    if (!exportPathOwnedBy(user.id, path)) {
+        return NextResponse.json({ error: 'The export could not be deleted' }, { status: 400 })
+    }
+
+    const { error } = await supabase.storage.from('vault-exports').remove([path])
+    if (error) {
+        return NextResponse.json({ error: 'The export could not be deleted' }, { status: 500 })
+    }
+    return NextResponse.json({ ok: true })
 }

@@ -1,9 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isFileCategory, sanitizeFileName } from '@/lib/vault/policy'
 import { buildStoredZip } from '@/lib/vault/zip'
-
-/** One request decrypts and zips at most this much plaintext. Larger vaults need a later background export. */
-export const MAX_EXPORT_PLAINTEXT_BYTES = 200 * 1024 * 1024
+import { exportLimitLabel, exportTooLargeError, MAX_EXPORT_BYTES } from '@/lib/vault/export-delivery'
 
 export interface ExportFileInput {
     name: string
@@ -48,10 +46,10 @@ function uniqueFilePath(used: Set<string>, category: string, fileName: string): 
 }
 
 export function buildVaultExport(input: VaultExportInput): Buffer {
-    const limit = input.maxBytes ?? MAX_EXPORT_PLAINTEXT_BYTES
+    const limit = input.maxBytes ?? MAX_EXPORT_BYTES
     const total = input.files.reduce((sum, file) => sum + file.bytes.byteLength, 0)
     if (total > limit) {
-        throw new Error('This vault is larger than the 200 MB export limit.')
+        throw new Error(exportTooLargeError())
     }
 
     const used = new Set<string>()
@@ -79,7 +77,7 @@ export function buildVaultExport(input: VaultExportInput): Buffer {
         includePasswords
             ? 'passwords.csv contains saved passwords in plain text.'
             : 'Saved passwords are not included.',
-        'This download includes at most 200 MB of file contents.',
+        `This download includes at most ${exportLimitLabel()} of file contents.`,
         '',
     ].join('\n')
 
@@ -108,5 +106,9 @@ export function buildVaultExport(input: VaultExportInput): Buffer {
         })
     }
 
-    return buildStoredZip(entries)
+    const zip = buildStoredZip(entries)
+    if (zip.byteLength > limit) {
+        throw new Error(exportTooLargeError())
+    }
+    return zip
 }
