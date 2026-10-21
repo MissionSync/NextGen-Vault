@@ -39,6 +39,14 @@ async function main() {
     assert(!hasUploaded.includes('file_name'), 'upload check does not return file names')
     assert(/status IN \('invited', 'active'\)/.test(invitesSql), 'a seat is an invited or active client')
     assert(invitesSql.includes('This firm has used all of its vault seats.'), 'a full firm is blocked with a clear message')
+    const issueFn = invitesSql.slice(
+        invitesSql.indexOf('CREATE OR REPLACE FUNCTION public.issue_firm_client_invite'),
+        invitesSql.indexOf('REVOKE ALL ON FUNCTION public.issue_firm_client_invite'),
+    )
+    assert(issueFn.includes('FROM public.firms WHERE id = p_firm_id FOR UPDATE'), 'the seat check locks the firm row')
+    assert(issueFn.includes('unique_violation'), 'a duplicate open email is reported as an existing seat')
+    assert(invitesSql.includes('firm_clients_open_email_key'), 'open client emails are unique per firm')
+    assert(invitesSql.includes('ON public.firm_clients (firm_id, lower(email))'), 'the unique index uses the normalized email')
     const acceptFn = invitesSql.slice(
         invitesSql.indexOf('CREATE OR REPLACE FUNCTION public.accept_firm_client_invite(p_token text)'),
         invitesSql.indexOf('REVOKE ALL ON FUNCTION public.accept_firm_client_invite(text)'),
@@ -241,6 +249,32 @@ async function main() {
         `SELECT status FROM public.firm_clients WHERE email = 'pending@example.com'`,
     )
     assert(stillInvited[0]?.status === 'invited', 'a failed accept leaves the invite open')
+
+    await db.exec('RESET ROLE')
+    let duplicateBlocked = false
+    try {
+        await db.exec(`
+            INSERT INTO public.firm_clients (firm_id, name, email, status) VALUES
+                ('${firmId}', 'Dup', 'dup@example.com', 'invited'),
+                ('${firmId}', 'Dup', 'DUP@example.com', 'invited');
+        `)
+    } catch (error) {
+        const text = error instanceof Error ? error.message : String(error)
+        duplicateBlocked = text.includes('firm_clients_open_email_key')
+    }
+    assert(duplicateBlocked, 'one firm cannot hold two open seats for the same email')
+
+    await db.exec(`
+        INSERT INTO public.firm_clients (firm_id, name, email, status)
+        VALUES ('${firmId}', 'Again', 'again@example.com', 'invited');
+        UPDATE public.firm_clients SET status = 'revoked' WHERE email = 'again@example.com';
+        INSERT INTO public.firm_clients (firm_id, name, email, status)
+        VALUES ('${firmId}', 'Again', 'again@example.com', 'invited');
+    `)
+    const reopened = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM public.firm_clients WHERE lower(email) = 'again@example.com'`,
+    )
+    assert(reopened.rows[0]?.n === 2, 'a revoked client can be invited again')
 
     await db.close()
     if (failed > 0) {

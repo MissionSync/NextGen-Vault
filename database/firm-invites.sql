@@ -43,6 +43,12 @@ CREATE POLICY "Firm owners can view the audit log"
 REVOKE ALL ON TABLE public.firm_audit_log FROM PUBLIC, anon;
 GRANT SELECT ON TABLE public.firm_audit_log TO authenticated;
 
+-- One open seat per firm and normalized email. Revoked rows stay, so a client can be invited again.
+DROP INDEX IF EXISTS public.firm_clients_open_email_key;
+CREATE UNIQUE INDEX firm_clients_open_email_key
+    ON public.firm_clients (firm_id, lower(email))
+    WHERE status IN ('invited', 'active');
+
 CREATE OR REPLACE FUNCTION public.issue_firm_client_invite(p_firm_id uuid, p_name text, p_email text)
 RETURNS text
 LANGUAGE plpgsql
@@ -74,7 +80,8 @@ BEGIN
         RAISE EXCEPTION 'not allowed';
     END IF;
 
-    SELECT seat_limit INTO v_limit FROM public.firms WHERE id = p_firm_id;
+    -- Lock the firm row so the seat count and insert cannot race.
+    SELECT seat_limit INTO v_limit FROM public.firms WHERE id = p_firm_id FOR UPDATE;
     IF v_limit IS NULL THEN
         RAISE EXCEPTION 'not allowed';
     END IF;
@@ -101,11 +108,16 @@ BEGIN
     v_token := rtrim(translate(encode(gen_random_bytes(32), 'base64'), '+/', '-_'), '=');
     v_hash := encode(digest(convert_to(v_token, 'UTF8'), 'sha256'), 'hex');
 
-    INSERT INTO public.firm_clients (
-        firm_id, name, email, status, invite_token_hash, invite_expires_at, invited_at
-    ) VALUES (
-        p_firm_id, btrim(p_name), v_email, 'invited', v_hash, NOW() + interval '7 days', NOW()
-    );
+    BEGIN
+        INSERT INTO public.firm_clients (
+            firm_id, name, email, status, invite_token_hash, invite_expires_at, invited_at
+        ) VALUES (
+            p_firm_id, btrim(p_name), v_email, 'invited', v_hash, NOW() + interval '7 days', NOW()
+        );
+    EXCEPTION
+        WHEN unique_violation THEN
+            RAISE EXCEPTION 'that client already has a seat';
+    END;
 
     INSERT INTO public.firm_audit_log (firm_id, actor_user_id, action, target_email)
     VALUES (p_firm_id, auth.uid(), 'invite', v_email);
