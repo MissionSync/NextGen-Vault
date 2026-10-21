@@ -123,6 +123,10 @@ assert(settingsPage.includes("role !== 'owner'"), 'firm branding settings are ow
 const actions = readFileSync(join(root, 'src/app/firm/actions.ts'), 'utf8')
 assert(actions.includes('vaultEmailFrom'), 'firm invitations use the configured sender')
 assert(actions.includes('update_firm_branding'), 'branding is saved through the owner function')
+assert(
+    actions.indexOf('update_firm_branding') < actions.indexOf(".from('firm-assets').remove("),
+    'a replaced logo is deleted after the new path is saved',
+)
 const inviteRoute = readFileSync(join(root, 'src/app/api/beneficiaries/invite/route.ts'), 'utf8')
 assert(inviteRoute.includes('vaultEmailFrom'), 'beneficiary invitations use the configured sender')
 assert(inviteRoute.includes('emailBrandForOwner'), 'beneficiary email uses the firm name when the owner is a firm client')
@@ -159,6 +163,8 @@ async function main() {
             name text
         );
         ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+        GRANT USAGE ON SCHEMA storage TO authenticated, anon;
+        GRANT SELECT, INSERT, DELETE ON storage.objects TO authenticated;
         CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[]
         LANGUAGE sql IMMUTABLE AS $$ SELECT string_to_array(name, '/'); $$;
         CREATE TABLE public.files (
@@ -255,6 +261,26 @@ async function main() {
         `SELECT support_email FROM public.firm_invite_branding('${tokenA[0].issue_firm_client_invite}')`,
         'invite branding has no support email column',
     )
+
+    await asUser(
+        ownerA,
+        'authenticated',
+        `INSERT INTO storage.objects (bucket_id, name) VALUES ('firm-assets', '${logoPath}')`,
+    )
+    await asUser(ownerB, 'authenticated', `DELETE FROM storage.objects WHERE name = '${logoPath}'`)
+    const kept = await asUser<{ n: number }>(
+        ownerA,
+        'authenticated',
+        `SELECT count(*)::int AS n FROM storage.objects WHERE name = '${logoPath}'`,
+    )
+    assert(kept[0]?.n === 1, 'another firm cannot delete this logo')
+    await asUser(ownerA, 'authenticated', `DELETE FROM storage.objects WHERE name = '${logoPath}'`)
+    const removed = await asUser<{ n: number }>(
+        ownerA,
+        'authenticated',
+        `SELECT count(*)::int AS n FROM storage.objects WHERE name = '${logoPath}'`,
+    )
+    assert(removed[0]?.n === 0, 'the owning firm can delete its logo')
 
     await db.close()
     if (failed > 0) {

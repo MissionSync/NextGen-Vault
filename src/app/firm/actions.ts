@@ -140,6 +140,10 @@ export async function updateFirmBranding(formData: FormData): Promise<{ error?: 
     })
     if (error) return { error: 'Branding could not be saved.' }
 
+    if (logoPath && firm.logo_path && firm.logo_path !== logoPath) {
+        await supabase.storage.from('firm-assets').remove([firm.logo_path])
+    }
+
     revalidatePath('/firm')
     revalidatePath('/firm/settings')
     revalidatePath('/dashboard')
