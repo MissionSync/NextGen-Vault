@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { Resend } from 'resend'
-import { assertLogoFile, firmLogoUrl } from '@/lib/firms/brand-style'
+import { assertLogoFile, firmLogoObjectPath, firmLogoUrl } from '@/lib/firms/brand-style'
 import { requireFirmMember } from '@/lib/firms/membership'
 import { firmInviteHtml } from '@/lib/firms/invite-email'
 import { vaultEmailFrom } from '@/lib/vault/email-from'
@@ -94,17 +94,9 @@ function optionalText(value: FormDataEntryValue | null): string | null {
 async function logoUpload(file: FormDataEntryValue | null, firmId: string): Promise<{ path: string; bytes: Uint8Array; contentType: string } | null> {
     if (!(file instanceof File) || file.size === 0) return null
     const bytes = new Uint8Array(await file.arrayBuffer())
-    const head = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.byteLength, 256)))
-    const svg = file.type.toLowerCase().includes('svg') || file.name.toLowerCase().endsWith('.svg') || /^\s*(<\?xml|<svg)/i.test(head)
-    const text = svg ? new TextDecoder().decode(bytes) : undefined
-    const ext = assertLogoFile({
-        size: bytes.byteLength,
-        type: svg ? 'image/svg+xml' : file.type,
-        name: svg ? 'logo.svg' : file.name,
-        text,
-    })
-    const contentType = ext === 'png' ? 'image/png' : ext === 'jpg' ? 'image/jpeg' : 'image/svg+xml'
-    return { path: `${firmId.toLowerCase()}/logo.${ext}`, bytes, contentType }
+    const kind = assertLogoFile(bytes)
+    const contentType = kind === 'png' ? 'image/png' : kind === 'jpg' ? 'image/jpeg' : 'image/webp'
+    return { path: firmLogoObjectPath(firmId, kind), bytes, contentType }
 }
 
 export async function updateFirmBranding(formData: FormData): Promise<{ error?: string; ok?: boolean }> {
@@ -129,7 +121,7 @@ export async function updateFirmBranding(formData: FormData): Promise<{ error?: 
         const logo = await logoUpload(formData.get('logo'), firm.id)
         if (logo) {
             const { error: uploadError } = await supabase.storage.from('firm-assets').upload(logo.path, logo.bytes, {
-                upsert: true,
+                upsert: false,
                 contentType: logo.contentType,
             })
             if (uploadError) return { error: 'The logo could not be saved.' }

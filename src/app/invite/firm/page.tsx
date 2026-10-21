@@ -22,7 +22,7 @@ export default async function AcceptFirmInvitePage({
     }
 
     try {
-        await acceptFirmClientInvite(supabase, token, user.id)
+        await acceptFirmClientInvite(supabase, token)
     } catch {
         redirect('/invite/firm-invalid')
     }

@@ -1,4 +1,12 @@
-const MAX_LOGO_BYTES = 512 * 1024
+export const MAX_LOGO_BYTES = 512 * 1024
+
+const LOGO_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/
+const FIRM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+function startsWith(bytes: Uint8Array, prefix: number[]): boolean {
+    if (bytes.byteLength < prefix.length) return false
+    return prefix.every((value, index) => bytes[index] === value)
+}
 
 function channel(hex: string, offset: number): number {
     const value = parseInt(hex.slice(offset, offset + 2), 16) / 255
@@ -24,30 +32,36 @@ export function readableBrandColor(value: string | null | undefined): string | n
 }
 
 export function firmLogoUrl(logoPath: string | null | undefined, supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL): string | null {
-    if (!logoPath || !supabaseUrl || !/^[0-9a-f-]{36}\/logo\.(png|jpg|svg)$/i.test(logoPath)) return null
+    if (!logoPath || !supabaseUrl || !LOGO_PATH.test(logoPath)) return null
     const base = supabaseUrl.replace(/\/$/, '')
     const path = logoPath.split('/').map((part) => encodeURIComponent(part)).join('/')
     return `${base}/storage/v1/object/public/firm-assets/${path}`
 }
 
-export function assertLogoFile(file: { size: number; type: string; name: string; text?: string }): 'png' | 'jpg' | 'svg' {
-    if (file.size > MAX_LOGO_BYTES) {
+/** PNG, JPEG, or WebP, decided from the file bytes. SVG is not accepted. */
+export function assertLogoFile(bytes: Uint8Array): 'png' | 'jpg' | 'webp' {
+    if (bytes.byteLength > MAX_LOGO_BYTES) {
         throw new Error('Logo files must be 512 KB or smaller.')
     }
-    const type = file.type.toLowerCase()
-    const name = file.name.toLowerCase()
-    const isPng = type === 'image/png' || name.endsWith('.png')
-    const isJpeg = type === 'image/jpeg' || name.endsWith('.jpg') || name.endsWith('.jpeg')
-    const isSvg = type === 'image/svg+xml' || name.endsWith('.svg')
-    if (!isPng && !isJpeg && !isSvg) {
-        throw new Error('Logo files must be PNG, JPEG, or SVG.')
+    if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'png'
+    if (startsWith(bytes, [0xff, 0xd8, 0xff])) return 'jpg'
+    if (
+        startsWith(bytes, [0x52, 0x49, 0x46, 0x46])
+        && bytes.byteLength >= 12
+        && bytes[8] === 0x57
+        && bytes[9] === 0x45
+        && bytes[10] === 0x42
+        && bytes[11] === 0x50
+    ) {
+        return 'webp'
     }
-    if (isSvg) {
-        const text = file.text || ''
-        if (/<script/i.test(text) || /javascript:/i.test(text) || /\son[a-z]+\s*=/i.test(text)) {
-            throw new Error('That SVG is not allowed.')
-        }
-        return 'svg'
+    throw new Error('Logo files must be PNG, JPEG, or WebP.')
+}
+
+export function firmLogoObjectPath(firmId: string, kind: 'png' | 'jpg' | 'webp'): string {
+    const folder = firmId.toLowerCase()
+    if (!FIRM_ID.test(folder)) {
+        throw new Error('The logo could not be saved.')
     }
-    return isPng ? 'png' : 'jpg'
+    return `${folder}/${crypto.randomUUID()}.${kind}`
 }

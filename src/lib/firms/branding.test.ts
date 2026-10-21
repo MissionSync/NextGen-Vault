@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
-import { assertLogoFile, contrastRatio, firmLogoUrl, readableBrandColor } from './brand-style'
+import { assertLogoFile, contrastRatio, firmLogoObjectPath, firmLogoUrl, MAX_LOGO_BYTES, readableBrandColor } from './brand-style'
 import { firmInviteHtml } from './invite-email'
 import { vaultEmailFrom } from '../vault/email-from'
 
@@ -56,21 +56,32 @@ assert(readableBrandColor('#000000') === '#000000', 'black text on white meets c
 assert(contrastRatio('#000000') >= 4.5, 'black contrast is at least 4.5')
 assert(readableBrandColor('#ffffff') === null, 'white on white is not used as a brand color')
 assert(readableBrandColor('red') === null, 'a named color is not used as a brand color')
-assertThrows(
-    () => assertLogoFile({ size: 10, type: 'image/svg+xml', name: 'logo.svg', text: '<svg><script>alert(1)</script></svg>' }),
-    'an SVG with a script is rejected',
-)
-assertThrows(
-    () => assertLogoFile({ size: 512 * 1024 + 1, type: 'image/png', name: 'logo.png' }),
-    'a logo over 512 KB is rejected',
-)
-assert(assertLogoFile({ size: 20, type: 'image/png', name: 'logo.png' }) === 'png', 'a png logo is accepted')
+const pngBytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+const jpegBytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])
+const webpBytes = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0x18, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
+const svgBytes = new TextEncoder().encode('<svg><script>alert(1)</script></svg>')
+const namedPng = new TextEncoder().encode('logo.png')
+assert(assertLogoFile(pngBytes) === 'png', 'png bytes are accepted')
+assert(assertLogoFile(jpegBytes) === 'jpg', 'jpeg bytes are accepted even when the name is ignored')
+assert(assertLogoFile(webpBytes) === 'webp', 'webp bytes are accepted')
+assertThrows(() => assertLogoFile(svgBytes), 'svg bytes are rejected')
+assertThrows(() => assertLogoFile(namedPng), 'a logo is judged by its bytes, not a png name')
+const oversized = new Uint8Array(MAX_LOGO_BYTES + 1)
+oversized.set(pngBytes)
+assertThrows(() => assertLogoFile(oversized), 'a logo over 512 KB is rejected')
 const logoFirm = '44444444-4444-4444-8444-444444444444'
+const logoObject = '88888888-8888-4888-8888-888888888888'
+const logoPath = `${logoFirm}/${logoObject}.png`
 assert(
-    firmLogoUrl(`${logoFirm}/logo.png`, 'https://example.com') === `https://example.com/storage/v1/object/public/firm-assets/${logoFirm}/logo.png`,
+    firmLogoUrl(logoPath, 'https://example.com') === `https://example.com/storage/v1/object/public/firm-assets/${logoPath}`,
     'logo URLs stay on the firm-assets bucket',
 )
+assert(firmLogoUrl(`${logoFirm}/logo.png`, 'https://example.com') === null, 'a predictable logo name is not published')
+assert(firmLogoUrl(`${logoFirm}/${logoObject}.svg`, 'https://example.com') === null, 'an svg object name is not published')
 assert(firmLogoUrl('../secrets', 'https://example.com') === null, 'a logo path outside the firm folder is dropped')
+const generated = firmLogoObjectPath(logoFirm, 'webp')
+assert(firmLogoUrl(generated, 'https://example.com') !== null, 'a generated webp object name is a public logo url')
+assert(generated !== `${logoFirm}/logo.webp`, 'logo object names are generated')
 
 const brandedMail = firmInviteHtml({
     firmName: '<Smith & Co>',
@@ -101,6 +112,10 @@ for (const banned of ['passwords', 'beneficiaries', 'activity_log', 'vault_file_
     assert(!brandingCode.includes(banned), `branding sql does not mention ${banned}`)
 }
 assert(brandingCode.includes("bucket_id = 'firm-assets'"), 'public logo reads are limited to the firm-assets bucket')
+assert(brandingCode.includes('file_size_limit = 524288'), 'the logo bucket caps objects at 512 KB')
+assert(brandingCode.includes("'image/webp'"), 'the logo bucket allows webp')
+assert(!brandingCode.includes('svg'), 'the logo bucket does not allow svg')
+assert(brandingCode.includes('[.](png|jpg|webp)$'), 'saved logo paths are generated png, jpeg, or webp names')
 
 const settingsPage = readFileSync(join(root, 'src/app/firm/settings/page.tsx'), 'utf8')
 assert(settingsPage.includes("redirect('/firm')"), 'staff are sent away from firm branding settings')
@@ -131,7 +146,13 @@ async function main() {
         CREATE ROLE anon NOLOGIN;
         GRANT USAGE ON SCHEMA public TO authenticated, anon;
         CREATE SCHEMA IF NOT EXISTS storage;
-        CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
+        CREATE TABLE storage.buckets (
+            id text PRIMARY KEY,
+            name text,
+            public boolean,
+            file_size_limit bigint,
+            allowed_mime_types text[]
+        );
         CREATE TABLE storage.objects (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             bucket_id text,
@@ -185,7 +206,7 @@ async function main() {
     await asUser(
         ownerA,
         'authenticated',
-        `SELECT public.update_firm_branding('${firmA}', 'Smith & Co', '#112233', 'desk@smith.example', '${firmA}/logo.png')`,
+        `SELECT public.update_firm_branding('${firmA}', 'Smith & Co', '#112233', 'desk@smith.example', '${logoPath}')`,
     )
     const saved = await asUser<{ name: string; brand_color: string; support_email: string; logo_path: string }>(
         ownerA,
@@ -195,11 +216,13 @@ async function main() {
     assert(saved[0]?.name === 'Smith & Co', 'an owner can save the firm name')
     assert(saved[0]?.brand_color === '#112233', 'an owner can save a hex brand color')
     assert(saved[0]?.support_email === 'desk@smith.example', 'an owner can save a support email')
-    assert(saved[0]?.logo_path === `${firmA}/logo.png`, 'an owner can save a logo path in the firm folder')
+    assert(saved[0]?.logo_path === logoPath, 'an owner can save a generated logo path in the firm folder')
 
     await fails(staffA, 'authenticated', `SELECT public.update_firm_branding('${firmA}', 'Nope', '#000000', NULL, NULL)`, 'staff cannot change branding')
     await fails(ownerA, 'authenticated', `SELECT public.update_firm_branding('${firmA}', 'Smith & Co', 'red', NULL, NULL)`, 'a non-hex color is rejected')
-    await fails(ownerA, 'authenticated', `SELECT public.update_firm_branding('${firmA}', 'Smith & Co', '#112233', NULL, '${firmB}/logo.png')`, 'a logo path for another firm is rejected')
+    await fails(ownerA, 'authenticated', `SELECT public.update_firm_branding('${firmA}', 'Smith & Co', '#112233', NULL, '${firmB}/${logoObject}.png')`, 'a logo path for another firm is rejected')
+    await fails(ownerA, 'authenticated', `SELECT public.update_firm_branding('${firmA}', 'Smith & Co', '#112233', NULL, '${firmA}/logo.png')`, 'a predictable logo name is rejected')
+    await fails(ownerA, 'authenticated', `SELECT public.update_firm_branding('${firmA}', 'Smith & Co', '#112233', NULL, '${firmA}/${logoObject}.svg')`, 'an svg logo path is rejected')
 
     const tokenA = await asUser<{ issue_firm_client_invite: string }>(
         ownerA,
@@ -222,7 +245,7 @@ async function main() {
         `SELECT firm_name FROM public.firm_invite_branding('${tokenB[0].issue_firm_client_invite}')`,
     )
     assert(brandA[0]?.firm_name === 'Smith & Co', 'an open invite shows that firm name')
-    assert(brandA[0]?.logo_path === `${firmA}/logo.png`, 'an open invite shows that firm logo path')
+    assert(brandA[0]?.logo_path === logoPath, 'an open invite shows that firm logo path')
     assert(brandA[0]?.brand_color === '#112233', 'an open invite shows that firm color')
     assert(brandB[0]?.firm_name === 'Jones Law', 'a second firm invite shows the second firm')
     assert(brandA[0]?.firm_name !== brandB[0]?.firm_name, 'invite branding does not mix two firms')

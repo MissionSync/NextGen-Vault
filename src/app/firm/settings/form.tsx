@@ -62,8 +62,8 @@ export function FirmSettingsForm({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={logoUrl} alt="" className="h-12 w-auto object-contain" />
                     ) : null}
-                    <Input id="logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" />
-                    <p className="text-xs text-muted-foreground">PNG, JPEG, or SVG. 512 KB or smaller.</p>
+                    <Input id="logo" name="logo" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+                    <p className="text-xs text-muted-foreground">PNG, JPEG, or WebP. 512 KB or smaller.</p>
                 </div>
                 {error && <p className="text-sm text-red-700">{error}</p>}
                 {saved && <p className="text-sm text-green-700">Branding saved.</p>}
