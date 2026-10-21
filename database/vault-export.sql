@@ -79,3 +79,58 @@ $$;
 
 REVOKE ALL ON FUNCTION public.cleanup_expired_vault_exports() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.cleanup_expired_vault_exports() TO authenticated;
+
+-- Per-user password failures for export. Checked before signInWithPassword so the shared server IP is not the only limit.
+CREATE TABLE IF NOT EXISTS public.export_reauth_failures (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    created_at timestamptz NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS export_reauth_failures_user_created_idx
+    ON public.export_reauth_failures (user_id, created_at);
+
+ALTER TABLE public.export_reauth_failures ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.export_reauth_failures FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.export_reauth_attempt_allowed()
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_count integer;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RETURN false;
+    END IF;
+    SELECT count(*) INTO v_count
+    FROM public.export_reauth_failures
+    WHERE user_id = auth.uid()
+      AND created_at > NOW() - interval '15 minutes';
+    RETURN v_count < 5;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.record_export_reauth_failure()
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'not allowed';
+    END IF;
+    INSERT INTO public.export_reauth_failures (user_id)
+    VALUES (auth.uid());
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.export_reauth_attempt_allowed() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.export_reauth_attempt_allowed() TO authenticated;
+REVOKE ALL ON FUNCTION public.record_export_reauth_failure() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.record_export_reauth_failure() TO authenticated;

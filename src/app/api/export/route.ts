@@ -8,6 +8,7 @@ import {
     expiredExportObjectNames,
     exportObjectPath,
     exportPathOwnedBy,
+    exportReauthLimitedError,
     exportTooLargeError,
     MAX_EXPORT_BYTES,
     passwordExportAllowed,
@@ -47,10 +48,18 @@ export async function POST(request: Request) {
         if (!user.email || password.length === 0) {
             return NextResponse.json({ error: 'Confirm your password to include saved passwords.' }, { status: 401 })
         }
+        const { data: allowed, error: limitError } = await supabase.rpc('export_reauth_attempt_allowed')
+        if (limitError || allowed !== true) {
+            return NextResponse.json({ error: exportReauthLimitedError() }, { status: 429 })
+        }
         const { error: reauthError } = await supabase.auth.signInWithPassword({
             email: user.email,
             password,
         })
+        if (reauthError) {
+            await supabase.rpc('record_export_reauth_failure')
+            return NextResponse.json({ error: 'Confirm your password to include saved passwords.' }, { status: 401 })
+        }
         includePasswords = passwordExportAllowed(true, reauthError == null)
         if (!includePasswords) {
             return NextResponse.json({ error: 'Confirm your password to include saved passwords.' }, { status: 401 })

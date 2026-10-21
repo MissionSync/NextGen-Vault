@@ -10,6 +10,10 @@ export const MAX_EXPORT_BYTES = 48 * 1024 * 1024
 /** Longer than the signed link, so a download can finish before cleanup. */
 export const EXPORT_OBJECT_MAX_AGE_MS = 5 * 60 * 1000
 
+/** Failed password checks stored per user. Server-side auth calls share one IP. */
+export const EXPORT_REAUTH_MAX_FAILURES = 5
+export const EXPORT_REAUTH_WINDOW_MINUTES = 15
+
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const EXPORT_OBJECT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.zip$/
 
@@ -19,6 +23,10 @@ export function exportLimitLabel(): string {
 
 export function exportTooLargeError(): string {
     return `This vault is larger than the ${exportLimitLabel()} export limit.`
+}
+
+export function exportReauthLimitedError(): string {
+    return `Too many password attempts. Try again in ${EXPORT_REAUTH_WINDOW_MINUTES} minutes.`
 }
 
 export function exportObjectPath(userId: string): string {

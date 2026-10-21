@@ -8,6 +8,8 @@ import { PGlite } from '@electric-sql/pglite'
 import { buildVaultExport } from './export-archive'
 import {
     EXPORT_OBJECT_MAX_AGE_MS,
+    EXPORT_REAUTH_MAX_FAILURES,
+    EXPORT_REAUTH_WINDOW_MINUTES,
     EXPORT_SIGNED_URL_SECONDS,
     expiredExportObjectNames,
     exportLimitLabel,
@@ -180,6 +182,12 @@ function mainSync() {
     assert(route.includes("'ownerId'"), 'export rejects an owner id in the request')
     assert(route.includes("'export'"), 'export is written to the activity log')
     assert(route.includes('includePasswords'), 'passwords are included only when requested')
+    const limitAt = route.indexOf('export_reauth_attempt_allowed')
+    const signAt = route.indexOf('signInWithPassword')
+    const recordAt = route.indexOf('record_export_reauth_failure')
+    assert(limitAt !== -1 && signAt !== -1 && limitAt < signAt, 'the per-user attempt limit runs before signInWithPassword')
+    assert(recordAt > signAt, 'a failed password check is stored after signInWithPassword')
+    assert(route.includes('exportReauthLimitedError()'), 'too many password attempts return the shared limit message')
     assert(route.includes('signInWithPassword'), 'including passwords re-authenticates with the current password')
     assert(route.includes('passwordExportAllowed'), 'the password decision is the re-authentication check')
     assert(route.includes("from('vault-exports')"), 'the zip is uploaded to private export storage')
@@ -383,6 +391,54 @@ async function main() {
     assert(anonCleanupBlocked, 'anonymous callers cannot run export cleanup')
     assert(sql.includes(String(MAX_EXPORT_BYTES)), 'the export SQL uses the shared byte cap')
     assert(sql.includes("interval '5 minutes'"), 'export SQL deletes objects older than five minutes')
+    assert(sql.includes(`v_count < ${EXPORT_REAUTH_MAX_FAILURES}`), 'export SQL allows fewer than the shared failure cap')
+    assert(sql.includes(`interval '${EXPORT_REAUTH_WINDOW_MINUTES} minutes'`), 'export SQL uses the shared failure window')
+
+    await db.exec('RESET ROLE')
+    await db.exec(`INSERT INTO auth.users (id) VALUES ('${ownerId}'), ('${otherId}')`)
+    const openAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
+        ownerId,
+        'authenticated',
+        'SELECT public.export_reauth_attempt_allowed()',
+    )
+    assert(openAttempts[0]?.export_reauth_attempt_allowed === true, 'a user with no failures can re-authenticate')
+    for (let attempt = 0; attempt < EXPORT_REAUTH_MAX_FAILURES; attempt += 1) {
+        await asUser(ownerId, 'authenticated', 'SELECT public.record_export_reauth_failure()')
+    }
+    const blockedAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
+        ownerId,
+        'authenticated',
+        'SELECT public.export_reauth_attempt_allowed()',
+    )
+    assert(blockedAttempts[0]?.export_reauth_attempt_allowed === false, 'five failures in the window block another attempt')
+    const otherAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
+        otherId,
+        'authenticated',
+        'SELECT public.export_reauth_attempt_allowed()',
+    )
+    assert(otherAttempts[0]?.export_reauth_attempt_allowed === true, 'another user is not blocked by these failures')
+    await db.exec('RESET ROLE')
+    await db.exec(`UPDATE public.export_reauth_failures SET created_at = NOW() - interval '16 minutes'`)
+    const agedAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
+        ownerId,
+        'authenticated',
+        'SELECT public.export_reauth_attempt_allowed()',
+    )
+    assert(agedAttempts[0]?.export_reauth_attempt_allowed === true, 'failures older than 15 minutes no longer count')
+    let failuresHidden = false
+    try {
+        await asUser(ownerId, 'authenticated', 'SELECT count(*) FROM public.export_reauth_failures')
+    } catch {
+        failuresHidden = true
+    }
+    assert(failuresHidden, 'clients cannot read the password-attempt table')
+    let anonReauthBlocked = false
+    try {
+        await asUser(null, 'anon', 'SELECT public.export_reauth_attempt_allowed()')
+    } catch {
+        anonReauthBlocked = true
+    }
+    assert(anonReauthBlocked, 'anonymous callers cannot check the password-attempt limit')
 
     await db.close()
     if (failed > 0) {
