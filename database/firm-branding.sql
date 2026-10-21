@@ -2,9 +2,18 @@
 -- Safe to re-run.
 -- firm_invite_branding returns only the firm name, logo path, and color.
 
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('firm-assets', 'firm-assets', true)
-ON CONFLICT (id) DO UPDATE SET public = true;
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+    'firm-assets',
+    'firm-assets',
+    true,
+    524288,
+    ARRAY['image/png', 'image/jpeg', 'image/webp']
+)
+ON CONFLICT (id) DO UPDATE SET
+    public = true,
+    file_size_limit = 524288,
+    allowed_mime_types = ARRAY['image/png', 'image/jpeg', 'image/webp'];
 
 DROP POLICY IF EXISTS "Public can read firm assets" ON storage.objects;
 CREATE POLICY "Public can read firm assets"
@@ -18,6 +27,7 @@ ON storage.objects FOR INSERT
 TO authenticated
 WITH CHECK (
     bucket_id = 'firm-assets'
+    AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$'
     AND public.is_firm_owner(((storage.foldername(name))[1])::uuid)
 );
 
@@ -27,6 +37,12 @@ ON storage.objects FOR UPDATE
 TO authenticated
 USING (
     bucket_id = 'firm-assets'
+    AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$'
+    AND public.is_firm_owner(((storage.foldername(name))[1])::uuid)
+)
+WITH CHECK (
+    bucket_id = 'firm-assets'
+    AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$'
     AND public.is_firm_owner(((storage.foldername(name))[1])::uuid)
 );
 
@@ -74,7 +90,7 @@ BEGIN
     IF p_support_email IS NOT NULL AND p_support_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' THEN
         RAISE EXCEPTION 'support email is not valid';
     END IF;
-    IF p_logo_path IS NOT NULL AND p_logo_path !~ ('^' || p_firm_id::text || '/logo[.](png|jpg|svg)$') THEN
+    IF p_logo_path IS NOT NULL AND p_logo_path !~ ('^' || p_firm_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](png|jpg|webp)$') THEN
         RAISE EXCEPTION 'logo path is not valid';
     END IF;
 
