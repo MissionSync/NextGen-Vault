@@ -131,7 +131,7 @@
 ## 🔒 Security Verification
 
 ### Encryption ✅
-- [x] Client-side AES-GCM 256-bit encryption
+- [x] Server-side AES-256-GCM encryption
 - [x] Unique encryption key per file
 - [x] Secure key storage in database
 - [x] Successful encryption/decryption workflow

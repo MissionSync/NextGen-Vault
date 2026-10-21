@@ -20,6 +20,7 @@ export type AuthErrorLike = {
     message?: string
     code?: string
     name?: string
+    status?: number
 }
 
 const CONFIRM_EMAIL =
@@ -61,6 +62,33 @@ export function messageForAuthError(error: AuthErrorLike, action: 'login' | 'sig
     }
 
     return 'Failed to create account. Please try again.'
+}
+
+const RESEND_SENT =
+    'If that address still needs confirmation, we sent a new link. Check your inbox and spam, then open the newest link. If you already confirmed this email, sign in.'
+
+const RESEND_UNAVAILABLE =
+    'We could not send a confirmation email right now. Try again later or contact support@nextgen-vault.com.'
+
+/**
+ * Signup confirmation resend. Unknown addresses stay on the same "check your inbox" message.
+ * A failed request to the auth service is shown as a failure so the form does not claim an email was sent.
+ */
+export function messageForResendConfirmation(error: AuthErrorLike | null): { error: string } | { message: string } {
+    if (!error) return { message: RESEND_SENT }
+
+    const code = error.code ?? ''
+    if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
+        return { error: 'Too many attempts. Wait a minute and try again.' }
+    }
+
+    const message = error.message ?? ''
+    const status = error.status
+    if (status == null || status === 0 || status >= 500 || /fetch failed|network|enotfound/i.test(message)) {
+        return { error: RESEND_UNAVAILABLE }
+    }
+
+    return { message: RESEND_SENT }
 }
 
 /** Supabase returns a user with no identities when the email is already registered and confirmation is on. */

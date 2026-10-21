@@ -78,7 +78,7 @@ For this project's current features (file upload/storage), **JWT secrets are not
 ## 💡 Security Note
 
 The current schema is **fully secure** with:
-- Client-side encryption (files encrypted before upload)
+- Server-side AES-256-GCM encryption (files encrypted before they are stored)
 - Row Level Security (RLS) policies
 - Private storage bucket
 - Audit logging

@@ -1,7 +1,7 @@
 # Legacy Vault - Project Progress
 
 ## 🎯 Project Overview
-**Legacy Vault** is a secure SaaS platform for storing important files, passwords, and memories to be passed on to designated beneficiaries. The platform features end-to-end encryption, secure file storage, and a browser extension for seamless integration.
+**Legacy Vault** is a secure SaaS platform for storing important files, passwords, and memories to be passed on to designated beneficiaries. The platform features server-side AES-256-GCM encryption, secure file storage, and a browser extension for seamless integration.
 
 ---
 
@@ -15,7 +15,7 @@
 - ✅ Supabase credentials added to `.env.local`
 
 ### Phase 2: Core Security (✅ COMPLETE)
-- ✅ Client-side encryption library (`crypto.ts`)
+- ✅ Server-side encryption library (`src/lib/vault/crypto.ts`)
   - AES-GCM 256-bit encryption
   - Key generation and export/import
   - Encrypt/decrypt functions
@@ -356,7 +356,7 @@
 ## 📝 Notes
 
 ### Security Considerations
-- All files are encrypted client-side before upload
+- All files are encrypted on the server with AES-256-GCM before they are stored. A per-file key is wrapped with a server master key.
 - Encryption keys are stored in the database (not in files)
 - Each file has a unique encryption key
 - RLS policies ensure users can only access their own data

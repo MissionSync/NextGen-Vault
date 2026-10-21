@@ -20,7 +20,7 @@ import {
     storageObjectPath,
 } from './policy'
 import { isInviteToken } from './tokens'
-import { isObfuscatedExistingUser, messageForAuthError, signupPasswordSchema } from '../auth/credentials'
+import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '../auth/credentials'
 
 if (typeof globalThis.crypto === 'undefined') {
     Object.defineProperty(globalThis, 'crypto', { value: webcrypto })
@@ -152,10 +152,66 @@ assert(csp.includes("connect-src 'self'"), 'CSP connect-src is this app')
 assert(!csp.includes('supabase.co'), 'CSP does not connect to Supabase')
 assert(!csp.includes('unsafe-eval'), 'CSP does not allow unsafe-eval')
 
+function assertNoEncryptionClaims(source: string, label: string) {
+    const withoutDenials = source
+        .replace(/not a zero-knowledge service/gi, '')
+        .replace(/not client-side encryption/gi, '')
+        .replace(/not end-to-end encryption/gi, '')
+    assert(!/military-grade/i.test(source), `${label} does not say military-grade`)
+    assert(!/zero-knowledge/i.test(withoutDenials), `${label} does not claim zero-knowledge`)
+    assert(!/client-side encryption/i.test(withoutDenials), `${label} does not claim client-side encryption`)
+    assert(!/end-to-end encryption/i.test(withoutDenials), `${label} does not claim end-to-end encryption`)
+}
+
 const landing = readFileSync(join(root, 'src/app/page.tsx'), 'utf8')
 assert(!/never leave your device/i.test(landing), 'landing page does not claim keys stay on the device')
-assert(!/zero-knowledge/i.test(landing), 'landing page does not claim zero-knowledge')
-assert(!/client-side encryption/i.test(landing), 'landing page does not claim client-side encryption')
+assertNoEncryptionClaims(landing, 'landing page')
+assert(/server-side AES-256-GCM/i.test(landing), 'landing page describes server-side AES-256-GCM')
+assert(/Coming soon/.test(landing), 'landing page marks legacy release as coming soon')
+assert(!/takes care of the rest/i.test(landing), 'landing page does not say the vault releases assets on its own')
+
+const settingsPage = readFileSync(join(root, 'src/app/dashboard/settings/page.tsx'), 'utf8')
+assert(/Coming soon/.test(settingsPage), 'settings page marks legacy release as coming soon')
+assert(!/we will email you/i.test(settingsPage), 'settings page does not promise check-in email')
+assert(!/full ownership/i.test(settingsPage), 'settings page does not say a saved beneficiary receives ownership')
+
+const releaseJob = readFileSync(join(root, 'docs/release-job.md'), 'utf8')
+assert(/not built/i.test(releaseJob), 'release job doc says the scheduler is not built')
+assert(!/"crons"/.test(readFileSync(join(root, 'vercel.json'), 'utf8')), 'vercel.json does not schedule the release job')
+assert(!existsSync(join(root, 'src/app/api/cron')), 'release job is not implemented as an API route')
+
+const authErrorPage = readFileSync(join(root, 'src/app/auth/auth-code-error/page.tsx'), 'utf8')
+const authErrorForm = readFileSync(join(root, 'src/app/auth/auth-code-error/auth-code-error-form.tsx'), 'utf8')
+const authActions = readFileSync(join(root, 'src/app/auth/actions.ts'), 'utf8')
+assert(/expired/i.test(authErrorPage + authErrorForm), 'auth error page explains an expired link')
+assert(/Resend confirmation email/.test(authErrorForm), 'auth error page can resend confirmation')
+assert(authActions.includes("type: 'signup'") && authActions.includes('.resend('), 'auth library resend is used for signup confirmation')
+
+for (const page of ['privacy', 'terms', 'security']) {
+    const source = readFileSync(join(root, 'src/app', page, 'page.tsx'), 'utf8')
+    assert(source.includes('support@nextgen-vault.com'), `${page} lists the support address`)
+    assert(source.includes('Poietes LLC'), `${page} names Poietes LLC`)
+    assert(source.includes('https://poietes.org'), `${page} links to poietes.org`)
+    assert(/template for legal review/i.test(source), `${page} is marked as a template for legal review`)
+}
+assert(readFileSync(join(root, 'src/app/page.tsx'), 'utf8').includes('href="/security"'), 'footer links to security')
+
+const readme = readFileSync(join(root, 'README.md'), 'utf8')
+assert(/Next\.js 16/.test(readme), 'README names Next.js 16')
+assert(!/Next\.js 15/.test(readme) && !/Next\.js-15/.test(readme), 'README does not claim Next.js 15')
+assert(!/rate limiting/i.test(readme), 'README does not claim rate limiting')
+
+const license = readFileSync(join(root, 'LICENSE'), 'utf8')
+assert(license.includes('Copyright (c) 2026 Poietes LLC'), 'LICENSE copyright is Poietes LLC 2026')
+assert(/Permission is hereby granted/.test(license), 'LICENSE is the MIT license')
+
+assert(existsSync(join(root, '.github/workflows/ci.yml')), 'CI workflow exists')
+assert(existsSync(join(root, '.github/dependabot.yml')), 'Dependabot config exists')
+
+for (const path of walk(join(root, 'src'))) {
+    if (path.endsWith('vault.test.ts')) continue
+    assertNoEncryptionClaims(readFileSync(path, 'utf8'), path)
+}
 
 assert(!signupPasswordSchema.safeParse('Abcdef12').success, '8-character password is rejected')
 assert(!signupPasswordSchema.safeParse('Abcdefghij').success, 'password without a number or symbol is rejected')
@@ -173,6 +229,14 @@ assert(
     messageForAuthError({ code: 'invalid_credentials', message: 'Invalid login credentials' }, 'login') === 'Invalid email or password',
     'unknown login failures stay generic',
 )
+const resent = messageForResendConfirmation(null)
+assert('message' in resent && resent.message.includes('sent a new link'), 'a successful resend tells the user to check email')
+const resentLimited = messageForResendConfirmation({ code: 'over_email_send_rate_limit', status: 429 })
+assert('error' in resentLimited && resentLimited.error.includes('Wait a minute'), 'resend rate limits are explained')
+const resentOffline = messageForResendConfirmation({ message: 'fetch failed' })
+assert('error' in resentOffline && resentOffline.error.includes('could not send'), 'a failed auth request does not claim the email was sent')
+const resentUnknown = messageForResendConfirmation({ code: 'user_not_found', status: 400, message: 'User not found' })
+assert('message' in resentUnknown, 'an unknown address stays on the check-your-inbox message')
 assert(isObfuscatedExistingUser([]), 'empty identities means the email is already registered')
 assert(!isObfuscatedExistingUser([{ id: '1' }]), 'a new identity is a new account')
 

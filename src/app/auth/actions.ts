@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { isObfuscatedExistingUser, messageForAuthError, signupPasswordSchema } from '@/lib/auth/credentials'
+import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '@/lib/auth/credentials'
 import { acceptBeneficiaryInvite } from '@/lib/vault/invites'
 import { isInviteToken } from '@/lib/vault/tokens'
 import { z } from 'zod'
@@ -130,6 +130,33 @@ async function requestOrigin(): Promise<string | null> {
     const forwardedProto = headerStore.get('x-forwarded-proto')
     const proto = forwardedProto ?? (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https')
     return `${proto}://${host}`
+}
+
+const resendEmailSchema = z.string().email('Enter the email address you used to sign up.')
+
+/** Sends another signup confirmation email. Supabase Auth supports this via auth.resend. */
+export async function resendSignupConfirmation(formData: FormData) {
+    const parsed = resendEmailSchema.safeParse(formData.get('email'))
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message ?? 'Enter a valid email address.' }
+    }
+
+    try {
+        const supabase = await createClient()
+        const origin = await requestOrigin()
+        const { error } = await supabase.auth.resend({
+            type: 'signup',
+            email: parsed.data,
+            options: {
+                emailRedirectTo: origin ? `${origin}/auth/callback` : undefined,
+            },
+        })
+
+        return messageForResendConfirmation(error)
+    } catch (error) {
+        console.error('Resend confirmation failed:', error)
+        return messageForResendConfirmation({ message: error instanceof Error ? error.message : 'fetch failed', status: 0 })
+    }
 }
 
 export async function logout() {

@@ -81,7 +81,7 @@
 ### Phase 1: Core Features ✅ COMPLETE
 - [x] Authentication system
 - [x] File upload/download/delete
-- [x] Client-side encryption
+- [x] Server-side AES-256-GCM encryption
 - [x] Dashboard UI
 - [x] File management interface
 
@@ -128,7 +128,7 @@
 ## 🔒 Security Features Verified
 
 ### Encryption
-- ✅ Client-side AES-GCM 256-bit encryption
+- ✅ Server-side AES-256-GCM encryption
 - ✅ Unique encryption key per file
 - ✅ Secure key storage in database
 

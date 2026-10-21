@@ -142,7 +142,7 @@ export default function Home() {
                 icon: Clock,
                 title: 'Legacy Settings',
                 description:
-                  'Configure conditions and timing for when your digital assets are released to beneficiaries.',
+                  'Coming soon. You can save a check-in interval and a release delay. Check-in emails and automatic release do not run yet.',
               },
             ].map((feature) => (
               <Card key={feature.title} className="border bg-white dark:bg-gray-950">
@@ -193,7 +193,7 @@ export default function Home() {
                 icon: Settings,
                 title: 'Configure Legacy',
                 description:
-                  'Set your legacy preferences and conditions. Your vault takes care of the rest.',
+                  'Coming soon. Saving a check-in interval and a release delay does not send email or release access.',
               },
             ].map((item) => (
               <div key={item.step} className="text-center">
@@ -308,9 +308,10 @@ export default function Home() {
             <div className="flex items-center gap-4 text-sm text-muted-foreground">
               <Link href="/privacy" className="hover:underline">Privacy</Link>
               <Link href="/terms" className="hover:underline">Terms</Link>
+              <Link href="/security" className="hover:underline">Security</Link>
             </div>
             <p className="text-sm text-muted-foreground">
-              &copy; {new Date().getFullYear()} Legacy Vault. Your legacy, secured.
+              &copy; {new Date().getFullYear()} Poietes LLC. Your legacy, secured.
             </p>
           </div>
         </div>
