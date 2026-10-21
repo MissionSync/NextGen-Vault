@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { logActivity } from '@/lib/vault/activity-log'
 import { decryptFile, decryptSecret, getMasterKey, isServerEncrypted } from '@/lib/vault/crypto'
 import { buildVaultExport, MAX_EXPORT_PLAINTEXT_BYTES, type ExportFileInput } from '@/lib/vault/export-archive'
+import { EXPORT_SIGNED_URL_SECONDS, exportObjectPath, passwordExportAllowed } from '@/lib/vault/export-delivery'
 
 function cell(value: unknown): string {
     if (value == null) return ''
@@ -21,7 +22,22 @@ export async function POST(request: Request) {
     if (body && typeof body === 'object' && 'ownerId' in body) {
         return NextResponse.json({ error: 'Export is limited to the signed-in vault' }, { status: 400 })
     }
-    const includePasswords = body?.includePasswords === true
+    const wantsPasswords = body?.includePasswords === true
+    let includePasswords = false
+    if (wantsPasswords) {
+        const password = typeof body?.password === 'string' ? body.password : ''
+        if (!user.email || password.length === 0) {
+            return NextResponse.json({ error: 'Confirm your password to include saved passwords.' }, { status: 401 })
+        }
+        const { error: reauthError } = await supabase.auth.signInWithPassword({
+            email: user.email,
+            password,
+        })
+        includePasswords = passwordExportAllowed(true, reauthError == null)
+        if (!includePasswords) {
+            return NextResponse.json({ error: 'Confirm your password to include saved passwords.' }, { status: 401 })
+        }
+    }
 
     const { data: fileRows, error: fileError } = await supabase
         .from('files')
@@ -146,15 +162,26 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: message }, { status })
     }
 
+    const path = exportObjectPath(user.id)
+    const { error: uploadError } = await supabase.storage.from('vault-exports').upload(path, new Uint8Array(zip), {
+        contentType: 'application/zip',
+        upsert: false,
+    })
+    if (uploadError) {
+        return NextResponse.json({ error: 'The vault could not be exported' }, { status: 500 })
+    }
+
+    const { data: signed, error: signError } = await supabase.storage
+        .from('vault-exports')
+        .createSignedUrl(path, EXPORT_SIGNED_URL_SECONDS)
+    if (signError || !signed?.signedUrl) {
+        return NextResponse.json({ error: 'The vault could not be exported' }, { status: 500 })
+    }
+
     await logActivity(supabase, user.id, 'export', 'vault', undefined, {
         fileCount: files.length,
         includePasswords,
     })
 
-    return new NextResponse(new Uint8Array(zip), {
-        headers: {
-            'Content-Type': 'application/zip',
-            'Content-Disposition': 'attachment; filename="vault-export.zip"',
-        },
-    })
+    return NextResponse.json({ url: signed.signedUrl, expiresIn: EXPORT_SIGNED_URL_SECONDS })
 }

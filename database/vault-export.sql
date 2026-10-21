@@ -24,3 +24,27 @@ $$;
 
 REVOKE ALL ON FUNCTION public.vault_owner_file_secret(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.vault_owner_file_secret(uuid) TO authenticated;
+
+-- Private bucket for a finished export. The API returns a short-lived signed URL, not the zip bytes.
+INSERT INTO storage.buckets (id, name, public, file_size_limit)
+VALUES ('vault-exports', 'vault-exports', false, 220200960)
+ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = EXCLUDED.file_size_limit;
+
+DROP POLICY IF EXISTS "Owners can upload their export" ON storage.objects;
+CREATE POLICY "Owners can upload their export"
+ON storage.objects FOR INSERT
+TO authenticated
+WITH CHECK (
+    bucket_id = 'vault-exports'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+    AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.zip$'
+);
+
+DROP POLICY IF EXISTS "Owners can read their export" ON storage.objects;
+CREATE POLICY "Owners can read their export"
+ON storage.objects FOR SELECT
+TO authenticated
+USING (
+    bucket_id = 'vault-exports'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+);

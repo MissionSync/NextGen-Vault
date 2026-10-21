@@ -7,31 +7,34 @@ import { toast } from 'sonner'
 
 export function ExportVaultButton() {
     const [includePasswords, setIncludePasswords] = useState(false)
+    const [password, setPassword] = useState('')
     const [pending, setPending] = useState(false)
 
     const download = async () => {
+        if (includePasswords && password.length === 0) {
+            toast.error('Confirm your password to include saved passwords.')
+            return
+        }
         setPending(true)
         try {
             const response = await fetch('/api/export', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ includePasswords }),
+                body: JSON.stringify(includePasswords ? { includePasswords, password } : { includePasswords }),
             })
-            if (!response.ok) {
-                const payload = await response.json().catch(() => null)
+            const payload = await response.json().catch(() => null)
+            if (!response.ok || typeof payload?.url !== 'string') {
                 toast.error(payload?.error || 'The vault could not be exported')
                 return
             }
-            const blob = await response.blob()
-            const url = URL.createObjectURL(blob)
             const link = document.createElement('a')
-            link.href = url
-            link.download = 'vault-export.zip'
+            link.href = payload.url
+            link.rel = 'noopener'
             link.click()
-            URL.revokeObjectURL(url)
         } catch {
             toast.error('The vault could not be exported')
         } finally {
+            setPassword('')
             setPending(false)
         }
     }
@@ -47,8 +50,21 @@ export function ExportVaultButton() {
                 />
                 <span>Include saved passwords (plain text)</span>
             </label>
+            {includePasswords ? (
+                <label className="block space-y-1 text-sm">
+                    <span>Current password</span>
+                    <input
+                        type="password"
+                        name="current-password"
+                        autoComplete="current-password"
+                        className="border-input flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                    />
+                </label>
+            ) : null}
             <p className="text-sm text-amber-800 dark:text-amber-300">
-                Leave this off unless you want passwords.csv in the archive. That file stores passwords as plain text. The download covers at most 200 MB of file contents.
+                Leave this off unless you want passwords.csv in the archive. That file stores passwords as plain text, and it is included only after you enter your current password. The download link expires in 2 minutes and covers at most 200 MB of file contents.
             </p>
             <Button type="button" onClick={download} disabled={pending}>
                 {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
