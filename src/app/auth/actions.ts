@@ -62,7 +62,7 @@ export async function login(formData: FormData) {
         const { data: { user } } = await supabase.auth.getUser()
         if (user) {
             try {
-                await acceptFirmClientInvite(supabase, firmInvite, user.id)
+                await acceptFirmClientInvite(supabase, firmInvite)
             } catch {
                 revalidatePath('/', 'layout')
                 redirect('/invite/firm-invalid')
@@ -128,19 +128,14 @@ export async function signup(formData: FormData) {
             }
         }
     }
-    if (isInviteToken(firmInvite) && data.user) {
+    // Accept only with a session. auth.uid() and a confirmed email are required,
+    // so an unconfirmed signup leaves the invite open until the client signs in.
+    if (isInviteToken(firmInvite) && data.session) {
         try {
-            await acceptFirmClientInvite(supabase, firmInvite, data.user.id)
+            await acceptFirmClientInvite(supabase, firmInvite)
         } catch {
-            if (data.session) {
-                revalidatePath('/', 'layout')
-                redirect('/invite/firm-invalid')
-            }
             revalidatePath('/', 'layout')
-            return {
-                success: true,
-                inviteError: 'Account created, but the firm invitation could not be accepted. Use the email address that received the invite.',
-            }
+            redirect('/invite/firm-invalid')
         }
     }
 
