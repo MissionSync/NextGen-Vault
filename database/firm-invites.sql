@@ -43,6 +43,12 @@ CREATE POLICY "Firm owners can view the audit log"
 REVOKE ALL ON TABLE public.firm_audit_log FROM PUBLIC, anon;
 GRANT SELECT ON TABLE public.firm_audit_log TO authenticated;
 
+-- One open seat per firm and normalized email. Revoked rows stay, so a client can be invited again.
+DROP INDEX IF EXISTS public.firm_clients_open_email_key;
+CREATE UNIQUE INDEX firm_clients_open_email_key
+    ON public.firm_clients (firm_id, lower(email))
+    WHERE status IN ('invited', 'active');
+
 CREATE OR REPLACE FUNCTION public.issue_firm_client_invite(p_firm_id uuid, p_name text, p_email text)
 RETURNS text
 LANGUAGE plpgsql
@@ -74,7 +80,8 @@ BEGIN
         RAISE EXCEPTION 'not allowed';
     END IF;
 
-    SELECT seat_limit INTO v_limit FROM public.firms WHERE id = p_firm_id;
+    -- Lock the firm row so the seat count and insert cannot race.
+    SELECT seat_limit INTO v_limit FROM public.firms WHERE id = p_firm_id FOR UPDATE;
     IF v_limit IS NULL THEN
         RAISE EXCEPTION 'not allowed';
     END IF;
@@ -101,11 +108,16 @@ BEGIN
     v_token := rtrim(translate(encode(gen_random_bytes(32), 'base64'), '+/', '-_'), '=');
     v_hash := encode(digest(convert_to(v_token, 'UTF8'), 'sha256'), 'hex');
 
-    INSERT INTO public.firm_clients (
-        firm_id, name, email, status, invite_token_hash, invite_expires_at, invited_at
-    ) VALUES (
-        p_firm_id, btrim(p_name), v_email, 'invited', v_hash, NOW() + interval '7 days', NOW()
-    );
+    BEGIN
+        INSERT INTO public.firm_clients (
+            firm_id, name, email, status, invite_token_hash, invite_expires_at, invited_at
+        ) VALUES (
+            p_firm_id, btrim(p_name), v_email, 'invited', v_hash, NOW() + interval '7 days', NOW()
+        );
+    EXCEPTION
+        WHEN unique_violation THEN
+            RAISE EXCEPTION 'that client already has a seat';
+    END;
 
     INSERT INTO public.firm_audit_log (firm_id, actor_user_id, action, target_email)
     VALUES (p_firm_id, auth.uid(), 'invite', v_email);
@@ -162,7 +174,9 @@ $$;
 REVOKE ALL ON FUNCTION public.revoke_firm_client_invite(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.revoke_firm_client_invite(uuid) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.accept_firm_client_invite(p_token text, p_user_id uuid)
+DROP FUNCTION IF EXISTS public.accept_firm_client_invite(text, uuid);
+
+CREATE OR REPLACE FUNCTION public.accept_firm_client_invite(p_token text)
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -170,20 +184,21 @@ SET search_path = public, extensions
 AS $$
 DECLARE
     v_email text;
+    v_confirmed timestamptz;
     v_hash text;
     v_id uuid;
     v_firm uuid;
     v_client_email text;
 BEGIN
-    IF p_user_id IS NULL OR p_token IS NULL OR p_token !~ '^[A-Za-z0-9_-]{43}$' THEN
-        RAISE EXCEPTION 'invite not found';
-    END IF;
-    IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id THEN
+    IF auth.uid() IS NULL OR p_token IS NULL OR p_token !~ '^[A-Za-z0-9_-]{43}$' THEN
         RAISE EXCEPTION 'invite not found';
     END IF;
 
-    SELECT email INTO v_email FROM auth.users WHERE id = p_user_id;
-    IF v_email IS NULL THEN
+    SELECT email, email_confirmed_at
+      INTO v_email, v_confirmed
+    FROM auth.users
+    WHERE id = auth.uid();
+    IF v_email IS NULL OR v_confirmed IS NULL THEN
         RAISE EXCEPTION 'invite not found';
     END IF;
 
@@ -203,7 +218,7 @@ BEGIN
     END IF;
 
     UPDATE public.firm_clients
-    SET client_user_id = p_user_id,
+    SET client_user_id = auth.uid(),
         status = 'active',
         accepted_at = NOW(),
         invite_token_hash = NULL,
@@ -211,14 +226,14 @@ BEGIN
     WHERE id = v_id;
 
     INSERT INTO public.firm_audit_log (firm_id, actor_user_id, action, target_email)
-    VALUES (v_firm, p_user_id, 'accept', v_client_email);
+    VALUES (v_firm, auth.uid(), 'accept', v_client_email);
 
     RETURN v_id;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.accept_firm_client_invite(text, uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.accept_firm_client_invite(text, uuid) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.accept_firm_client_invite(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.accept_firm_client_invite(text) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.firm_invite_is_open(p_token text)
 RETURNS boolean

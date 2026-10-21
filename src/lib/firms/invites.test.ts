@@ -10,6 +10,7 @@ const ownerId = '22222222-2222-4222-8222-222222222222'
 const staffId = '55555555-5555-4555-8555-555555555555'
 const clientId = '11111111-1111-4111-8111-111111111111'
 const otherId = '66666666-6666-4666-8666-666666666666'
+const unconfirmedId = '77777777-7777-4777-8777-777777777777'
 const firmId = '44444444-4444-4444-8444-444444444444'
 const fileId = '33333333-3333-4333-8333-333333333333'
 
@@ -38,12 +39,37 @@ async function main() {
     assert(!hasUploaded.includes('file_name'), 'upload check does not return file names')
     assert(/status IN \('invited', 'active'\)/.test(invitesSql), 'a seat is an invited or active client')
     assert(invitesSql.includes('This firm has used all of its vault seats.'), 'a full firm is blocked with a clear message')
+    const issueFn = invitesSql.slice(
+        invitesSql.indexOf('CREATE OR REPLACE FUNCTION public.issue_firm_client_invite'),
+        invitesSql.indexOf('REVOKE ALL ON FUNCTION public.issue_firm_client_invite'),
+    )
+    assert(issueFn.includes('FROM public.firms WHERE id = p_firm_id FOR UPDATE'), 'the seat check locks the firm row')
+    assert(issueFn.includes('unique_violation'), 'a duplicate open email is reported as an existing seat')
+    assert(invitesSql.includes('firm_clients_open_email_key'), 'open client emails are unique per firm')
+    assert(invitesSql.includes('ON public.firm_clients (firm_id, lower(email))'), 'the unique index uses the normalized email')
+    const acceptFn = invitesSql.slice(
+        invitesSql.indexOf('CREATE OR REPLACE FUNCTION public.accept_firm_client_invite(p_token text)'),
+        invitesSql.indexOf('REVOKE ALL ON FUNCTION public.accept_firm_client_invite(text)'),
+    )
+    assert(!acceptFn.includes('p_user_id'), 'accept does not take a caller-supplied user id')
+    assert(acceptFn.includes('auth.uid()'), 'accept uses the authenticated user')
+    assert(acceptFn.includes('email_confirmed_at'), 'accept requires a confirmed email')
+    assert(invitesSql.includes('DROP FUNCTION IF EXISTS public.accept_firm_client_invite(text, uuid)'), 'the old anonymous accept signature is removed')
+    assert(
+        invitesSql.includes('GRANT EXECUTE ON FUNCTION public.accept_firm_client_invite(text) TO authenticated'),
+        'only a signed-in user can accept',
+    )
+    assert(!invitesSql.includes('accept_firm_client_invite(text, uuid) TO anon'), 'anonymous callers are not granted accept')
 
     const db = new PGlite({ extensions: { pgcrypto } })
     await db.exec(`
         CREATE EXTENSION IF NOT EXISTS pgcrypto;
         CREATE SCHEMA IF NOT EXISTS auth;
-        CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+        CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            email text,
+            email_confirmed_at timestamptz
+        );
         CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
         LANGUAGE sql STABLE AS $$
             SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid;
@@ -63,11 +89,12 @@ async function main() {
     await db.exec(readFileSync(join(root, 'database/firms-schema.sql'), 'utf8'))
     await db.exec(invitesSql)
     await db.exec(`
-        INSERT INTO auth.users (id, email) VALUES
-            ('${ownerId}', 'owner@example.com'),
-            ('${staffId}', 'staff@example.com'),
-            ('${clientId}', 'client@example.com'),
-            ('${otherId}', 'other@example.com');
+        INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+            ('${ownerId}', 'owner@example.com', NOW()),
+            ('${staffId}', 'staff@example.com', NOW()),
+            ('${clientId}', 'client@example.com', NOW()),
+            ('${otherId}', 'other@example.com', NOW()),
+            ('${unconfirmedId}', 'pending@example.com', NULL);
         INSERT INTO public.firms (id, name, slug, seat_limit, status)
         VALUES ('${firmId}', 'Smith Law', 'smith-law', 1, 'pilot');
         INSERT INTO public.firm_members (firm_id, user_id, role) VALUES
@@ -133,12 +160,19 @@ async function main() {
     )
     assert(open[0]?.firm_invite_is_open === true, 'a fresh invite link is open')
 
+    try {
+        await asUser(null, 'anon', `SELECT public.accept_firm_client_invite('${openToken}')`)
+        assert(false, 'an anonymous caller cannot accept an invite')
+    } catch (error) {
+        const text = error instanceof Error ? error.message : String(error)
+        assert(text.includes('permission denied'), 'an anonymous caller cannot accept an invite')
+    }
     await fails(
         otherId,
-        `SELECT public.accept_firm_client_invite('${openToken}', '${otherId}')`,
+        `SELECT public.accept_firm_client_invite('${openToken}')`,
         'a different email cannot accept the invite',
     )
-    await asUser(clientId, 'authenticated', `SELECT public.accept_firm_client_invite('${openToken}', '${clientId}')`)
+    await asUser(clientId, 'authenticated', `SELECT public.accept_firm_client_invite('${openToken}')`)
     const accepted = await asUser<{ status: string }>(
         ownerId,
         'authenticated',
@@ -147,7 +181,7 @@ async function main() {
     assert(accepted.length === 1, 'the invited email can accept')
     await fails(
         clientId,
-        `SELECT public.accept_firm_client_invite('${openToken}', '${clientId}')`,
+        `SELECT public.accept_firm_client_invite('${openToken}')`,
         'an accepted invite cannot be used again',
     )
     const closed = await asUser<{ firm_invite_is_open: boolean }>(
@@ -196,6 +230,51 @@ async function main() {
     assert(left[0]?.n === 0, 'a client leaving frees the seat')
     const stillThere = await asUser<{ n: number }>(clientId, 'authenticated', 'SELECT count(*)::int AS n FROM public.files')
     assert(stillThere[0]?.n === 1, 'leaving the firm keeps the client vault')
+
+    await db.exec(`UPDATE public.firms SET seat_limit = 5 WHERE id = '${firmId}'`)
+    const pending = await asUser<{ issue_firm_client_invite: string }>(
+        ownerId,
+        'authenticated',
+        `SELECT public.issue_firm_client_invite('${firmId}', 'Pending', 'pending@example.com')`,
+    )
+    const pendingToken = pending[0]?.issue_firm_client_invite ?? ''
+    await fails(
+        unconfirmedId,
+        `SELECT public.accept_firm_client_invite('${pendingToken}')`,
+        'an unconfirmed email cannot accept the invite',
+    )
+    const stillInvited = await asUser<{ status: string }>(
+        ownerId,
+        'authenticated',
+        `SELECT status FROM public.firm_clients WHERE email = 'pending@example.com'`,
+    )
+    assert(stillInvited[0]?.status === 'invited', 'a failed accept leaves the invite open')
+
+    await db.exec('RESET ROLE')
+    let duplicateBlocked = false
+    try {
+        await db.exec(`
+            INSERT INTO public.firm_clients (firm_id, name, email, status) VALUES
+                ('${firmId}', 'Dup', 'dup@example.com', 'invited'),
+                ('${firmId}', 'Dup', 'DUP@example.com', 'invited');
+        `)
+    } catch (error) {
+        const text = error instanceof Error ? error.message : String(error)
+        duplicateBlocked = text.includes('firm_clients_open_email_key')
+    }
+    assert(duplicateBlocked, 'one firm cannot hold two open seats for the same email')
+
+    await db.exec(`
+        INSERT INTO public.firm_clients (firm_id, name, email, status)
+        VALUES ('${firmId}', 'Again', 'again@example.com', 'invited');
+        UPDATE public.firm_clients SET status = 'revoked' WHERE email = 'again@example.com';
+        INSERT INTO public.firm_clients (firm_id, name, email, status)
+        VALUES ('${firmId}', 'Again', 'again@example.com', 'invited');
+    `)
+    const reopened = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM public.firm_clients WHERE lower(email) = 'again@example.com'`,
+    )
+    assert(reopened.rows[0]?.n === 2, 'a revoked client can be invited again')
 
     await db.close()
     if (failed > 0) {
