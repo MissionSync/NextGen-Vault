@@ -46,6 +46,16 @@ WITH CHECK (
     AND public.is_firm_owner(((storage.foldername(name))[1])::uuid)
 );
 
+DROP POLICY IF EXISTS "Firm owners can delete their logo" ON storage.objects;
+CREATE POLICY "Firm owners can delete their logo"
+ON storage.objects FOR DELETE
+TO authenticated
+USING (
+    bucket_id = 'firm-assets'
+    AND name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$'
+    AND public.is_firm_owner(((storage.foldername(name))[1])::uuid)
+);
+
 CREATE OR REPLACE FUNCTION public.firm_invite_branding(p_token text)
 RETURNS TABLE (firm_name text, logo_path text, brand_color text)
 LANGUAGE sql
