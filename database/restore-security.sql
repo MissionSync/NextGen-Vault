@@ -88,6 +88,24 @@ ALTER TABLE beneficiaries
 ALTER TABLE beneficiaries
     ADD COLUMN IF NOT EXISTS invite_used_at TIMESTAMPTZ;
 
+-- immediate: a grant is created when the invite is accepted.
+-- on_release: acceptance does not create a grant. The owner releases access later.
+ALTER TABLE beneficiaries
+    ADD COLUMN IF NOT EXISTS access_mode TEXT DEFAULT 'on_release';
+ALTER TABLE beneficiaries
+    ADD COLUMN IF NOT EXISTS released_at TIMESTAMPTZ;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'beneficiaries_access_mode_check'
+    ) THEN
+        ALTER TABLE beneficiaries
+            ADD CONSTRAINT beneficiaries_access_mode_check
+            CHECK (access_mode IN ('immediate', 'on_release'));
+    END IF;
+END $$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS beneficiaries_invite_token_hash_key
     ON beneficiaries (invite_token_hash);
 
@@ -158,6 +176,7 @@ DECLARE
     v_hash text;
     v_beneficiary_id uuid;
     v_owner_id uuid;
+    v_access_mode text;
 BEGIN
     IF p_user_id IS NULL OR p_token IS NULL OR p_token !~ '^[A-Za-z0-9_-]{43}$' THEN
         RAISE EXCEPTION 'invite not found';
@@ -174,8 +193,8 @@ BEGIN
 
     v_hash := encode(digest(convert_to(p_token, 'UTF8'), 'sha256'), 'hex');
 
-    SELECT id, user_id
-      INTO v_beneficiary_id, v_owner_id
+    SELECT id, user_id, access_mode
+      INTO v_beneficiary_id, v_owner_id, v_access_mode
     FROM public.beneficiaries
     WHERE invite_token_hash = v_hash
       AND lower(email) = lower(v_email)
@@ -195,12 +214,16 @@ BEGIN
         accepted_at = NOW(),
         invite_used_at = NOW(),
         invite_token_hash = NULL,
-        invite_expires_at = NULL
+        invite_expires_at = NULL,
+        released_at = CASE WHEN access_mode = 'immediate' THEN NOW() ELSE NULL END
     WHERE id = v_beneficiary_id;
 
-    INSERT INTO public.vault_access_grants (owner_id, beneficiary_id, grantee_user_id)
-    VALUES (v_owner_id, v_beneficiary_id, p_user_id)
-    ON CONFLICT (beneficiary_id) DO NOTHING;
+    -- on_release beneficiaries get no grant until release_beneficiary_access.
+    IF v_access_mode = 'immediate' THEN
+        INSERT INTO public.vault_access_grants (owner_id, beneficiary_id, grantee_user_id)
+        VALUES (v_owner_id, v_beneficiary_id, p_user_id)
+        ON CONFLICT (beneficiary_id) DO NOTHING;
+    END IF;
 
     RETURN v_beneficiary_id;
 END;
@@ -208,6 +231,46 @@ $$;
 
 REVOKE ALL ON FUNCTION public.accept_beneficiary_invite(text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.accept_beneficiary_invite(text, uuid) TO anon, authenticated;
+
+-- Owner-only. Inserts the grant that file policies already require.
+CREATE OR REPLACE FUNCTION public.release_beneficiary_access(p_beneficiary_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_linked uuid;
+    v_status text;
+BEGIN
+    IF auth.uid() IS NULL OR p_beneficiary_id IS NULL THEN
+        RAISE EXCEPTION 'not allowed';
+    END IF;
+
+    SELECT linked_user_id, status
+      INTO v_linked, v_status
+    FROM public.beneficiaries
+    WHERE id = p_beneficiary_id
+      AND user_id = auth.uid()
+    FOR UPDATE;
+
+    IF v_status IS DISTINCT FROM 'active' OR v_linked IS NULL THEN
+        RAISE EXCEPTION 'beneficiary not ready';
+    END IF;
+
+    INSERT INTO public.vault_access_grants (owner_id, beneficiary_id, grantee_user_id)
+    VALUES (auth.uid(), p_beneficiary_id, v_linked)
+    ON CONFLICT (beneficiary_id) DO NOTHING;
+
+    UPDATE public.beneficiaries
+    SET released_at = COALESCE(released_at, NOW())
+    WHERE id = p_beneficiary_id
+      AND user_id = auth.uid();
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.release_beneficiary_access(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.release_beneficiary_access(uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.issue_beneficiary_invite(p_beneficiary_id uuid)
 RETURNS text
@@ -311,6 +374,8 @@ GRANT SELECT (
     status,
     invited_at,
     accepted_at,
+    access_mode,
+    released_at,
     created_at,
     updated_at
 ) ON TABLE public.beneficiaries TO authenticated;

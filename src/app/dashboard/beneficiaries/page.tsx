@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { listBeneficiaries, deleteBeneficiary } from '@/app/vault/sharing'
+import { listBeneficiaries, deleteBeneficiary, releaseBeneficiaryAccess } from '@/app/vault/sharing'
+import { accessSentence } from '@/lib/vault/beneficiary-access'
 import { Beneficiary } from '@/types'
 import { AddBeneficiaryDialog } from '@/components/add-beneficiary-dialog'
+import { InviteBeneficiaryDialog } from '@/components/invite-beneficiary-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -13,7 +15,6 @@ import {
     Loader2,
     Trash2,
     Mail,
-    Send
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -57,36 +58,13 @@ export default function BeneficiariesPage() {
         }
     }
 
-    const handleInvite = async (id: string) => {
+    const handleRelease = async (id: string) => {
         try {
-            const res = await fetch('/api/beneficiaries/invite', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify({ beneficiaryId: id })
-            });
-
-            if (!res.ok) {
-                const error = await res.json();
-                throw new Error(error.error || 'Failed to send invite');
-            }
-
-            const data = await res.json();
-
-            // Show appropriate message based on whether email was sent
-            if (data.emailSent) {
-                toast.success('Invitation email sent successfully!');
-            } else {
-                toast.success('Invitation created! (Email skipped in dev mode)');
-                console.log('📧 Invitation Link:', data.inviteLink);
-                // Show prompt to allow easy copying
-                window.prompt('Development Mode: Copy this invite link to simulate the email:', data.inviteLink);
-            }
-
-            setRefreshKey(prev => prev + 1);
+            await releaseBeneficiaryAccess(id)
+            setRefreshKey((prev) => prev + 1)
+            toast.success('Access released. They can view and download files on their next visit.')
         } catch (error) {
-            console.error('Invite failed:', error);
-            toast.error(error instanceof Error ? error.message : 'Failed to send invitation');
+            toast.error(error instanceof Error ? error.message : 'Access could not be released')
         }
     }
 
@@ -112,6 +90,13 @@ export default function BeneficiariesPage() {
                 </AddBeneficiaryDialog>
             </div>
 
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                <p className="font-medium">How beneficiary access works</p>
+                <p className="mt-1">
+                    Once a beneficiary accepts an immediate-access invitation, they can view and download all files in this vault. Access does not wait for a death or incapacity. The default is to wait until you release access. Removing a beneficiary deletes their access, and it stops on their next request.
+                </p>
+            </div>
+
             {/* Content */}
             {loading ? (
                 <div className="flex-1 flex items-center justify-center min-h-[300px]">
@@ -127,7 +112,7 @@ export default function BeneficiariesPage() {
                     </div>
                     <h3 className="text-lg font-semibold">No beneficiaries yet</h3>
                     <p className="text-muted-foreground max-w-sm mt-2 mb-6">
-                        Add trusted family members or friends who should have access to your vault in case of emergency.
+                        Add a person, then send an invitation. They cannot view files until you release access, unless you choose immediate access and confirm it before the invite is sent.
                     </p>
                     <AddBeneficiaryDialog onSuccess={() => setRefreshKey(prev => prev + 1)}>
                         Add Beneficiary
@@ -178,21 +163,31 @@ export default function BeneficiariesPage() {
                                                     Invited {new Date(beneficiary.invited_at).toLocaleDateString()}
                                                 </span>
                                             )}
+                                            <span className="text-xs text-muted-foreground">
+                                                {accessSentence(beneficiary.access_mode, beneficiary.name)}
+                                            </span>
                                         </div>
 
                                         {beneficiary.status === 'pending' ? (
+                                            <InviteBeneficiaryDialog
+                                                beneficiaryId={beneficiary.id}
+                                                name={beneficiary.name}
+                                                initialMode={beneficiary.access_mode}
+                                                resend={Boolean(beneficiary.invited_at)}
+                                                onSent={() => setRefreshKey((prev) => prev + 1)}
+                                            />
+                                        ) : beneficiary.status === 'active' && !beneficiary.has_access ? (
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                onClick={() => handleInvite(beneficiary.id)}
+                                                onClick={() => handleRelease(beneficiary.id)}
                                                 className="h-7 text-xs"
                                             >
-                                                <Send className="h-3 w-3 mr-1.5" />
-                                                {beneficiary.invited_at ? 'Resend' : 'Invite'}
+                                                Release access now
                                             </Button>
                                         ) : (
                                             <span className="text-xs text-muted-foreground">
-                                                Added {new Date(beneficiary.created_at).toLocaleDateString()}
+                                                {beneficiary.has_access ? 'Can view and download files' : `Added ${new Date(beneficiary.created_at).toLocaleDateString()}`}
                                             </span>
                                         )}
                                     </div>
