@@ -370,7 +370,7 @@ assert(FIRM_FEATURES.some((feature) => feature.status === 'coming_soon'), 'some 
 assert(FIRM_STEPS.every((step) => step.status === 'live'), 'white-label steps are live')
 assert(FIRM_FEATURES.find((feature) => feature.id === 'release')?.status === 'live', 'manual release controls are live')
 assert(FIRM_FEATURES.find((feature) => feature.id === 'branding')?.status === 'live', 'firm branding is live')
-assert(FIRM_FEATURES.find((feature) => feature.id === 'full-export')?.status === 'coming_soon', 'full export is not marked live yet')
+assert(FIRM_FEATURES.find((feature) => feature.id === 'full-export')?.status === 'live', 'full export is live')
 assert(!forFirmsPage.includes('in development'), 'for-firms does not say branding is in development')
 
 const unsetDemo = firmDemoLink('')

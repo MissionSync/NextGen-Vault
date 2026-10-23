@@ -94,8 +94,8 @@ export const FIRM_FEATURES: FirmFeature[] = [
     {
         id: 'full-export',
         title: 'Download everything export',
-        body: 'One archive with every file and a manifest, so a client can take the whole vault anywhere.',
-        status: 'coming_soon',
+        body: 'One archive with every file and a manifest, so a client can take the whole vault anywhere. Saved passwords are included only when the client asks for them.',
+        status: 'live',
     },
     {
         id: 'automated-release',

@@ -31,7 +31,7 @@ const faqs = [
     },
     {
         question: 'Can a client take everything with them?',
-        answer: 'Today a client can download each file and export a CSV inventory of the vault. A one-click download-everything archive is coming soon, and pilot firms get it first.',
+        answer: 'Yes. A client can download each file, export a CSV inventory, and download one archive of the decrypted vault with a manifest. Saved passwords are included only if the client chooses that option.',
     },
     {
         question: 'Do you have SOC 2?',
@@ -113,7 +113,7 @@ export default function ForFirmsPage() {
                                 </Button>
                             </div>
                             <p className="mx-auto mt-6 max-w-xl text-sm leading-6 text-muted-foreground">
-                                Founding-firm pilot: {FIRM_PILOT_PRICE.label}. Clients see your firm name, logo, and color. Full export and automated check-ins are still marked Coming soon.
+                                Founding-firm pilot: {FIRM_PILOT_PRICE.label}. Clients see your firm name, logo, and color. Automated check-ins are still marked Coming soon.
                             </p>
                         </div>
                     </div>
@@ -180,7 +180,7 @@ export default function ForFirmsPage() {
                             ))}
                         </ol>
                         <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-6 text-muted-foreground">
-                            Full export and automated check-ins are still coming soon. We&apos;ll walk you through exactly what is live during your demo.
+                            Automated check-ins are still coming soon. We&apos;ll walk you through exactly what is live during your demo.
                         </p>
                     </div>
                 </section>
@@ -266,11 +266,11 @@ export default function ForFirmsPage() {
                                     </TableRow>
                                     <TableRow>
                                         <TableCell className="font-medium">Live now</TableCell>
-                                        <TableCell>Encrypted storage, password vault, beneficiaries, release controls, activity log, file inventory export, firm branding, client invitations, and the seat dashboard</TableCell>
+                                        <TableCell>Encrypted storage, password vault, beneficiaries, release controls, activity log, file inventory export, full export, firm branding, client invitations, and the seat dashboard</TableCell>
                                     </TableRow>
                                     <TableRow>
                                         <TableCell className="font-medium">Added during the pilot</TableCell>
-                                        <TableCell>Full export is marked Coming soon until it ships.</TableCell>
+                                        <TableCell>Automated check-ins are marked Coming soon until they ship.</TableCell>
                                     </TableRow>
                                     <TableRow>
                                         <TableCell className="font-medium">Who it&apos;s for</TableCell>

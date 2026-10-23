@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { listFiles, listSharedFiles, downloadFile, deleteFile, bulkDeleteFiles, bulkUpdateCategory } from '@/app/vault/files'
 import { exportFilesToCSV, base64ToBlob } from '@/lib/export-files'
+import { ExportVaultButton } from '@/components/export-vault'
 import type { VaultFile } from '@/types/vault'
 import { UploadDialog } from '@/components/upload-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -235,6 +236,7 @@ export default function FilesPage() {
                     </UploadDialog>
                 </div>
             </div>
+            <ExportVaultButton />
 
             {/* Bulk Actions Bar */}
             {selectedFiles.size > 0 && (
