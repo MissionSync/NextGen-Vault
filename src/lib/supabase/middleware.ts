@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isFirmAppPath } from '@/lib/firms/paths'
 import { isInviteToken } from '@/lib/vault/tokens'
 
 export async function updateSession(request: NextRequest) {
@@ -43,7 +44,8 @@ export async function updateSession(request: NextRequest) {
     }
 
     // Protected routes pattern
-    if (request.nextUrl.pathname.startsWith('/dashboard') && !user) {
+    const pathname = request.nextUrl.pathname
+    if ((pathname.startsWith('/dashboard') || isFirmAppPath(pathname)) && !user) {
         return NextResponse.redirect(new URL('/login', request.url))
     }
 
