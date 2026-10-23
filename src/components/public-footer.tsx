@@ -2,11 +2,12 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import Link from 'next/link'
 import { FolderLock } from 'lucide-react'
+import { PRODUCT_NAME } from '@/lib/product'
 
 const securityPageExists = existsSync(join(process.cwd(), 'src/app/security/page.tsx'))
 
 export function PublicFooter({
-    productName = 'Legacy Vault',
+    productName = PRODUCT_NAME,
     line = 'Your legacy, secured.',
 }: {
     productName?: string

@@ -25,6 +25,7 @@ import { beneficiaryInviteHtml } from './beneficiary-email'
 import { firmDemoLink } from '../firms/demo'
 import { FIRM_FEATURES, FIRM_STEPS, featureBadge } from '../firms/features'
 import { FIRM_PAGE_DESCRIPTION, FIRM_PAGE_TITLE, FIRM_PILOT_PRICE } from '../firms/pricing'
+import { PRODUCT_NAME, PRODUCT_TITLE } from '../product'
 import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '../auth/credentials'
 
 if (typeof globalThis.crypto === 'undefined') {
@@ -207,6 +208,9 @@ assert(publicFooter.includes('href="/for-firms"'), 'footer links to for firms')
 assert(readFileSync(join(root, 'src/app/page.tsx'), 'utf8').includes('<PublicFooter'), 'landing page uses the shared footer')
 
 const readme = readFileSync(join(root, 'README.md'), 'utf8')
+assert(readme.startsWith('# NextGen Vault'), 'README title is NextGen Vault')
+assert(readme.includes('NextGen Vault: your secure legacy vault'), 'README describes it as a legacy vault')
+assert(!readme.includes('Legacy Vault'), 'README does not use Legacy Vault as the product name')
 assert(/Next\.js 16/.test(readme), 'README names Next.js 16')
 assert(!/Next\.js 15/.test(readme) && !/Next\.js-15/.test(readme), 'README does not claim Next.js 15')
 assert(!/rate limiting/i.test(readme), 'README does not claim rate limiting')
@@ -221,6 +225,16 @@ assert(existsSync(join(root, '.github/dependabot.yml')), 'Dependabot config exis
 for (const path of walk(join(root, 'src'))) {
     if (path.endsWith('vault.test.ts')) continue
     assertNoEncryptionClaims(readFileSync(path, 'utf8'), path)
+}
+
+assert(PRODUCT_NAME === 'NextGen Vault', 'the product name is NextGen Vault')
+assert(PRODUCT_TITLE === 'NextGen Vault: your secure legacy vault', 'the title describes a legacy vault')
+const rootLayout = readFileSync(join(root, 'src/app/layout.tsx'), 'utf8')
+assert(rootLayout.includes('PRODUCT_TITLE'), 'the root title tag uses the product title')
+assert(!rootLayout.includes('Legacy Vault'), 'the root title does not say Legacy Vault')
+for (const path of walk(join(root, 'src'))) {
+    if (path.endsWith('.test.ts')) continue
+    assert(!readFileSync(path, 'utf8').includes('Legacy Vault'), `${path} does not use Legacy Vault as the product name`)
 }
 
 assert(!signupPasswordSchema.safeParse('Abcdef12').success, '8-character password is rejected')

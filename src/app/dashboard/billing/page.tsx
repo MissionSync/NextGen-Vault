@@ -155,7 +155,7 @@ function BillingContent() {
                     <CardDescription>
                         {isPro
                             ? isLifetime
-                                ? 'You have lifetime access to Legacy Vault Pro'
+                                ? 'You have lifetime access to NextGen Vault Pro'
                                 : 'Your Pro subscription is active'
                             : 'You are on the free plan'}
                     </CardDescription>

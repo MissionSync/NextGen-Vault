@@ -1,13 +1,14 @@
 import type { Metadata } from 'next'
 import { LegalDocument, LegalSection } from '@/components/legal-document'
+import { PRODUCT_NAME } from '@/lib/product'
 
-export const metadata: Metadata = { title: 'Security | Legacy Vault' }
+export const metadata: Metadata = { title: 'Security' }
 
 export default function SecurityPage() {
     return (
         <LegalDocument title="Security">
             <p>
-                Template for legal review. This page describes how Legacy Vault encrypts and isolates data in the
+                Template for legal review. This page describes how {PRODUCT_NAME} encrypts and isolates data in the
                 current application. It is a product description for counsel and customers to review, not a
                 certification and not legal advice. The service is owned by Poietes LLC
                 (<a className="underline" href="https://poietes.org">https://poietes.org</a>).

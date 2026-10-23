@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { PRODUCT_NAME, PRODUCT_TITLE } from "@/lib/product";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,8 +14,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Legacy Vault - Secure Digital Legacy Management",
-  description: "Store encrypted files, manage beneficiaries, and preserve your digital memories securely.",
+  title: {
+    default: PRODUCT_TITLE,
+    template: `%s | ${PRODUCT_NAME}`,
+  },
+  description: "NextGen Vault: your secure legacy vault. Store encrypted files, manage beneficiaries, and preserve your digital memories.",
 };
 
 export default function RootLayout({

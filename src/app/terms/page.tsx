@@ -1,13 +1,14 @@
 import type { Metadata } from 'next'
 import { LegalDocument, LegalSection } from '@/components/legal-document'
+import { PRODUCT_NAME } from '@/lib/product'
 
-export const metadata: Metadata = { title: 'Terms of Service | Legacy Vault' }
+export const metadata: Metadata = { title: 'Terms of Service' }
 
 export default function TermsPage() {
     return (
         <LegalDocument title="Terms of Service">
             <p>
-                Template for legal review. These draft terms describe use of Legacy Vault, provided by Poietes LLC
+                Template for legal review. These draft terms describe use of {PRODUCT_NAME}, provided by Poietes LLC
                 (<a className="underline" href="https://poietes.org">https://poietes.org</a>). They are not legal
                 advice and are not in effect as binding terms until counsel reviews them.
             </p>
@@ -21,7 +22,7 @@ export default function TermsPage() {
                 <p>
                     You can invite a beneficiary and save release preferences. Automatic check-in email and automatic
                     release of vault access are coming soon. Saving those preferences does not send check-in email and
-                    does not grant access. Do not rely on Legacy Vault as your only estate-planning tool or as a
+                    does not grant access. Do not rely on {PRODUCT_NAME} as your only estate-planning tool or as a
                     substitute for legal advice.
                 </p>
             </LegalSection>
