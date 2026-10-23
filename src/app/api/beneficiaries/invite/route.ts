@@ -4,7 +4,10 @@ import { Resend } from 'resend';
 import { logActivity } from '@/lib/vault/activity-log';
 import { assertInviteAcknowledged, isBeneficiaryAccessMode } from '@/lib/vault/beneficiary-access';
 import { beneficiaryInviteHtml } from '@/lib/vault/beneficiary-email';
+import { emailBrandForOwner } from '@/lib/firms/branding';
 import { issueBeneficiaryInvite } from '@/lib/vault/invites';
+import { vaultEmailFrom } from '@/lib/vault/email-from';
+import { PRODUCT_NAME } from '@/lib/product';
 import { isUuid } from '@/lib/vault/policy';
 
 function getResendClient() {
@@ -65,16 +68,21 @@ export async function POST(request: Request) {
         let emailSent = false;
         let emailId: string | undefined;
 
-        if (resend && (!isDevelopment || invitation.email === verifiedEmail)) {
+        const from = vaultEmailFrom();
+        const brand = await emailBrandForOwner(supabase, user.id);
+        if (resend && from && (!isDevelopment || invitation.email === verifiedEmail)) {
             const { data: resendData, error: emailError } = await resend.emails.send({
-                from: 'Legacy Vault <onboarding@resend.dev>',
+                from,
                 to: invitation.email,
-                subject: 'You have been added as a beneficiary',
+                replyTo: brand.replyTo || undefined,
+                subject: brand.name === PRODUCT_NAME
+                    ? 'You have been added as a beneficiary'
+                    : `${brand.name} — you have been added as a beneficiary`,
                 html: beneficiaryInviteHtml({
                     name: invitation.name,
                     inviteLink: invitation.inviteLink,
                     accessMode: invitation.accessMode,
-                    productName: 'Legacy Vault',
+                    productName: brand.name,
                 }),
             });
 

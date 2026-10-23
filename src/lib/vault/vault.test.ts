@@ -250,7 +250,7 @@ assert('message' in resentUnknown, 'an unknown address stays on the check-your-i
 assert(isObfuscatedExistingUser([]), 'empty identities means the email is already registered')
 assert(!isObfuscatedExistingUser([{ id: '1' }]), 'a new identity is a new account')
 
-const signupPage = readFileSync(join(root, 'src/app/signup/page.tsx'), 'utf8')
+const signupPage = readFileSync(join(root, 'src/app/signup/signup-form.tsx'), 'utf8')
 assert(signupPage.includes('minLength={10}'), 'signup field requires 10 characters')
 assert(!signupPage.includes('at least 6 characters'), 'signup copy no longer says 6 characters')
 
@@ -353,10 +353,11 @@ assert(!/end-to-end/i.test(firmCopyWithoutAllowList), 'for-firms end-to-end word
 assert(featureBadge('live') === 'Live', 'live features badge says Live')
 assert(featureBadge('coming_soon') === 'Coming soon', 'unshipped features badge says Coming soon')
 assert(FIRM_FEATURES.some((feature) => feature.status === 'coming_soon'), 'some firm features are still coming soon')
-assert(FIRM_STEPS.some((step) => step.status === 'coming_soon'), 'unshipped white-label steps stay coming soon')
+assert(FIRM_STEPS.every((step) => step.status === 'live'), 'white-label steps are live')
 assert(FIRM_FEATURES.find((feature) => feature.id === 'release')?.status === 'live', 'manual release controls are live')
-assert(FIRM_FEATURES.find((feature) => feature.id === 'branding')?.status === 'coming_soon', 'firm branding is not marked live yet')
+assert(FIRM_FEATURES.find((feature) => feature.id === 'branding')?.status === 'live', 'firm branding is live')
 assert(FIRM_FEATURES.find((feature) => feature.id === 'full-export')?.status === 'coming_soon', 'full export is not marked live yet')
+assert(!forFirmsPage.includes('in development'), 'for-firms does not say branding is in development')
 
 const unsetDemo = firmDemoLink('')
 assert(unsetDemo.label === 'Email us for a demo', 'missing demo URL asks the visitor to email')
