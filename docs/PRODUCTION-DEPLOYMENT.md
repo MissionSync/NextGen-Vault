@@ -401,30 +401,31 @@ vercel --prod
 
 ---
 
-## 📧 Step 5: Email Configuration (Optional - Resend)
+## 📧 Step 5: Email Configuration (Proton Mail SMTP)
 
-If you want custom email sending (for beneficiary invitations):
+Beneficiary and firm invitations are sent with Nodemailer over Proton Mail SMTP submission. This needs a paid Proton plan with a custom domain.
 
-### 5.1 Set up Resend
+### 5.1 Create an SMTP token
 
-1. Go to [Resend](https://resend.com)
-2. Sign up and verify your account
-3. Add your domain: `nextgen-vault.com`
-4. Add DNS records to Cloudflare (Resend will provide them)
-5. Get your API key
+1. Sign in to Proton Mail and open Settings > All settings > IMAP/SMTP > SMTP tokens.
+2. Generate a token. Name it for this app (for example `NextGen Vault`), and pair it with the custom-domain address that should send mail.
+3. Copy the address and the SMTP token. The mailbox password does not work for SMTP, and Proton shows the token only once.
 
-### 5.2 Add Resend to Vercel
+Submission settings: host `smtp.protonmail.ch`, port `587` with STARTTLS (or port `465` with implicit TLS). See [Proton's SMTP submission guide](https://proton.me/support/smtp-submission).
+
+### 5.2 Add the variables in Vercel and redeploy
+
+`VAULT_EMAIL_FROM` is the From header. It must be the token's address or an alias on that domain.
 
 ```bash
-vercel env add RESEND_API_KEY
-# Paste your Resend API key
+vercel env add SMTP_HOST          # smtp.protonmail.ch
+vercel env add SMTP_PORT          # 587
+vercel env add SMTP_USER          # the Proton address paired with the token
+vercel env add SMTP_PASSWORD      # the SMTP token
+vercel env add VAULT_EMAIL_FROM   # NextGen Vault <notifications@nextgen-vault.com>
 ```
 
-### 5.3 Update Email Sender
-
-In your code, update the sender email to use your domain:
-
-- From: `noreply@nextgen-vault.com`
+Redeploy after the variables are saved. If they are missing, the server logs that SMTP is not configured and the invitation is not sent. The SMTP token is never written to logs.
 
 ---
 

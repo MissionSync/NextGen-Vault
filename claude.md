@@ -9,7 +9,7 @@ managing beneficiaries, and preserving digital memories.
 - **Backend**: Supabase (PostgreSQL, Auth, Storage, RLS)
 - **Deployment**: Vercel (frontend), Supabase (backend)
 - **DNS/CDN**: Cloudflare
-- **Email**: Resend
+- **Email**: Proton Mail SMTP submission (Nodemailer)
 
 ## Project Structure
 
@@ -32,7 +32,11 @@ docs/                       # Documentation and guides
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-RESEND_API_KEY=re_xxxxx  # Optional: for custom email invitations
+SMTP_HOST=smtp.protonmail.ch
+SMTP_PORT=587
+SMTP_USER=notifications@example.com
+SMTP_PASSWORD=the-smtp-token
+VAULT_EMAIL_FROM=NextGen Vault <notifications@example.com>
 ```
 
 ---
@@ -131,14 +135,22 @@ Follow prompts:
 3. Add:
    - `NEXT_PUBLIC_SUPABASE_URL` = Your Supabase URL
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = Your Supabase anon key
-   - `RESEND_API_KEY` = Your Resend API key (optional)
+   - `SMTP_HOST` = `smtp.protonmail.ch`
+   - `SMTP_PORT` = `587` (STARTTLS) or `465` (implicit TLS)
+   - `SMTP_USER` = Proton address paired with the SMTP token
+   - `SMTP_PASSWORD` = Proton SMTP token (not the mailbox password)
+   - `VAULT_EMAIL_FROM` = From header; the same address or an alias on that domain
 
 #### Option B: CLI
 
 ```bash
 vercel env add NEXT_PUBLIC_SUPABASE_URL
 vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY
-vercel env add RESEND_API_KEY
+vercel env add SMTP_HOST
+vercel env add SMTP_PORT
+vercel env add SMTP_USER
+vercel env add SMTP_PASSWORD
+vercel env add VAULT_EMAIL_FROM
 ```
 
 ### 2.4 Production Deploy
@@ -243,4 +255,4 @@ vercel env add VAR_NAME
 
 **File upload failing**: Verify `vault-files` bucket exists with correct policies
 
-**Email not sending**: Check RESEND_API_KEY and Resend domain verification
+**Email not sending**: Check `SMTP_USER`, `SMTP_PASSWORD` (the Proton SMTP token), and `VAULT_EMAIL_FROM`, then redeploy. Proton requires a paid plan with a custom domain. Create the token under Settings > All settings > IMAP/SMTP > SMTP tokens.

@@ -96,8 +96,14 @@ Visit: https://nextgen-vault.com
 NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
-# Optional: Resend (for custom emails)
-RESEND_API_KEY=re_xxxxx
+# Proton Mail SMTP submission (paid plan, custom domain)
+# Settings > All settings > IMAP/SMTP > SMTP tokens, then set these in Vercel and redeploy.
+# Port 587 is STARTTLS. VAULT_EMAIL_FROM must be SMTP_USER or an alias on that domain.
+SMTP_HOST=smtp.protonmail.ch
+SMTP_PORT=587
+SMTP_USER=notifications@nextgen-vault.com
+SMTP_PASSWORD=the-smtp-token
+VAULT_EMAIL_FROM=NextGen Vault <notifications@nextgen-vault.com>
 ```
 
 ---
