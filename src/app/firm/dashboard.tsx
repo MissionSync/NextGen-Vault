@@ -76,7 +76,7 @@ export function FirmDashboard({
                 </form>
             </div>
             <p className="mt-4 max-w-2xl text-sm leading-6 text-muted-foreground">
-                This dashboard shows invitation status and whether a client has uploaded at least one file. It does not show file names, passwords, or beneficiaries.
+                You are signed in as a firm {role}. This dashboard shows invitation status and whether a client has uploaded at least one file. It does not show client documents, file names, passwords, or beneficiaries. Removing your firm membership closes this screen on the next request.
             </p>
 
             <form action={onInvite} className="mt-8 grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
