@@ -5,6 +5,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '@/lib/auth/credentials'
+import { acceptFirmClientInvite } from '@/lib/firms/invites'
 import { acceptBeneficiaryInvite } from '@/lib/vault/invites'
 import { isInviteToken } from '@/lib/vault/tokens'
 import { z } from 'zod'
@@ -56,6 +57,19 @@ export async function login(formData: FormData) {
         }
     }
 
+    const firmInvite = formData.get('firmInvite')
+    if (isInviteToken(firmInvite)) {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+            try {
+                await acceptFirmClientInvite(supabase, firmInvite)
+            } catch {
+                revalidatePath('/', 'layout')
+                redirect('/invite/firm-invalid')
+            }
+        }
+    }
+
     revalidatePath('/', 'layout')
     redirect('/dashboard')
 }
@@ -98,6 +112,7 @@ export async function signup(formData: FormData) {
     }
 
     const inviteToken = formData.get('inviteToken')
+    const firmInvite = formData.get('firmInvite')
     if (isInviteToken(inviteToken) && data.user) {
         try {
             await acceptBeneficiaryInvite(supabase, inviteToken, data.user.id)
@@ -111,6 +126,16 @@ export async function signup(formData: FormData) {
                 success: true,
                 inviteError: 'Account created, but the invitation could not be accepted. Use the email address that received the invite.',
             }
+        }
+    }
+    // Accept only with a session. auth.uid() and a confirmed email are required,
+    // so an unconfirmed signup leaves the invite open until the client signs in.
+    if (isInviteToken(firmInvite) && data.session) {
+        try {
+            await acceptFirmClientInvite(supabase, firmInvite)
+        } catch {
+            revalidatePath('/', 'layout')
+            redirect('/invite/firm-invalid')
         }
     }
 
