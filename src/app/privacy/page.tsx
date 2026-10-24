@@ -42,7 +42,7 @@ export default function PrivacyPage() {
             <LegalSection title="Service providers">
                 <p>
                     The application is built to use Supabase for the database, authentication, and private file storage;
-                    Stripe for payments; Resend for email; and Vercel for hosting. Counsel should confirm the published
+                    Stripe for payments; Proton Mail for email; and Vercel for hosting. Counsel should confirm the published
                     list against the providers actually under contract.
                 </p>
             </LegalSection>

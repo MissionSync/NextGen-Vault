@@ -115,6 +115,18 @@
    VAULT_ENCRYPTION_KEY=base64_32_byte_key
    ```
 
+   Invitation email uses Proton Mail SMTP submission. A paid Proton plan with a custom domain is required. In Proton, open Settings > All settings > IMAP/SMTP > SMTP tokens, generate a token for the sending address, then set:
+
+   ```env
+   SMTP_HOST=smtp.protonmail.ch
+   SMTP_PORT=587
+   SMTP_USER=notifications@example.com
+   SMTP_PASSWORD=the-smtp-token
+   VAULT_EMAIL_FROM=NextGen Vault <notifications@example.com>
+   ```
+
+   `SMTP_USER` is the address paired with the token. `SMTP_PASSWORD` is that SMTP token, not the mailbox password. `VAULT_EMAIL_FROM` must be the same address or an alias on the token's domain. Port 587 uses STARTTLS; set `SMTP_PORT=465` for implicit TLS. Put the same variables in Vercel and redeploy. Leave the token out of git. If SMTP is not configured, the server logs that and invitation email fails gracefully.
+
 4. **Set up the database**
    Run the SQL migrations in your Supabase project (in order):
    - `database/supabase-schema.sql`

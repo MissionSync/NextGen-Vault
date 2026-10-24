@@ -1,11 +1,10 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { Resend } from 'resend'
+import { sendMail } from '@/lib/email/mailer'
 import { assertLogoFile, firmLogoObjectPath, firmLogoUrl } from '@/lib/firms/brand-style'
 import { requireFirmMember } from '@/lib/firms/membership'
 import { firmInviteHtml } from '@/lib/firms/invite-email'
-import { vaultEmailFrom } from '@/lib/vault/email-from'
 import { requireUser } from '@/lib/vault/session'
 import { isInviteToken } from '@/lib/vault/tokens'
 
@@ -33,29 +32,25 @@ export async function inviteFirmClient(formData: FormData): Promise<{ error?: st
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
     const inviteLink = `${appUrl.replace(/\/$/, '')}/signup?firm_invite=${token}`
-    const resendKey = process.env.RESEND_API_KEY
-    const from = vaultEmailFrom()
     const isDevelopment = process.env.NODE_ENV === 'development'
-    if (resendKey && from && (!isDevelopment || email.toLowerCase() === (process.env.RESEND_VERIFIED_EMAIL || '').toLowerCase())) {
-        const resend = new Resend(resendKey)
-        const { error: emailError } = await resend.emails.send({
-            from,
-            to: email,
-            replyTo: firm.support_email || undefined,
-            subject: `${firm.name} invited you to a vault`,
-            html: firmInviteHtml({
-                firmName: firm.name,
-                clientName: name,
-                inviteLink,
-                logoUrl: firmLogoUrl(firm.logo_path),
-                color: firm.brand_color,
-            }),
-        })
-        if (emailError && !isDevelopment) {
-            return { error: 'The seat is reserved, but the email could not be sent.' }
+    const sent = await sendMail({
+        to: email,
+        replyTo: firm.support_email || undefined,
+        subject: `${firm.name} invited you to a vault`,
+        html: firmInviteHtml({
+            firmName: firm.name,
+            clientName: name,
+            inviteLink,
+            logoUrl: firmLogoUrl(firm.logo_path),
+            color: firm.brand_color,
+        }),
+    })
+    if (!sent.ok && !isDevelopment) {
+        return {
+            error: sent.reason === 'not_configured'
+                ? 'The seat is reserved, but email is not configured.'
+                : 'The seat is reserved, but the email could not be sent.',
         }
-    } else if (!isDevelopment) {
-        return { error: 'The seat is reserved, but email is not configured.' }
     }
 
     revalidatePath('/firm')

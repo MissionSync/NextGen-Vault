@@ -121,14 +121,17 @@ const settingsPage = readFileSync(join(root, 'src/app/firm/settings/page.tsx'), 
 assert(settingsPage.includes("redirect('/firm')"), 'staff are sent away from firm branding settings')
 assert(settingsPage.includes("role !== 'owner'"), 'firm branding settings are owner-only')
 const actions = readFileSync(join(root, 'src/app/firm/actions.ts'), 'utf8')
-assert(actions.includes('vaultEmailFrom'), 'firm invitations use the configured sender')
+const mailer = readFileSync(join(root, 'src/lib/email/mailer.ts'), 'utf8')
+assert(actions.includes('sendMail') && mailer.includes('VAULT_EMAIL_FROM'), 'firm invitations use the configured sender')
+assert(!actions.includes("from 'resend'"), 'firm invitations do not send through Resend')
 assert(actions.includes('update_firm_branding'), 'branding is saved through the owner function')
 assert(
     actions.indexOf('update_firm_branding') < actions.indexOf(".from('firm-assets').remove("),
     'a replaced logo is deleted after the new path is saved',
 )
 const inviteRoute = readFileSync(join(root, 'src/app/api/beneficiaries/invite/route.ts'), 'utf8')
-assert(inviteRoute.includes('vaultEmailFrom'), 'beneficiary invitations use the configured sender')
+assert(inviteRoute.includes('sendMail') && mailer.includes('VAULT_EMAIL_FROM'), 'beneficiary invitations use the configured sender')
+assert(!inviteRoute.includes("from 'resend'"), 'beneficiary invitations do not send through Resend')
 assert(inviteRoute.includes('emailBrandForOwner'), 'beneficiary email uses the firm name when the owner is a firm client')
 const shell = readFileSync(join(root, 'src/app/dashboard/dashboard-shell.tsx'), 'utf8')
 assert(shell.includes('PRODUCT_NAME'), 'an unbranded vault uses the product name')

@@ -1,20 +1,13 @@
 import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
-import { Resend } from 'resend';
+import { sendMail } from '@/lib/email/mailer';
 import { logActivity } from '@/lib/vault/activity-log';
 import { assertInviteAcknowledged, isBeneficiaryAccessMode } from '@/lib/vault/beneficiary-access';
 import { beneficiaryInviteHtml } from '@/lib/vault/beneficiary-email';
 import { emailBrandForOwner } from '@/lib/firms/branding';
 import { issueBeneficiaryInvite } from '@/lib/vault/invites';
-import { vaultEmailFrom } from '@/lib/vault/email-from';
 import { PRODUCT_NAME } from '@/lib/product';
 import { isUuid } from '@/lib/vault/policy';
-
-function getResendClient() {
-    const key = process.env.RESEND_API_KEY;
-    if (!key) return null;
-    return new Resend(key);
-}
 
 export async function POST(request: Request) {
     try {
@@ -62,40 +55,35 @@ export async function POST(request: Request) {
         }
 
         const isDevelopment = process.env.NODE_ENV === 'development';
-        const verifiedEmail = process.env.RESEND_VERIFIED_EMAIL || '';
-        const resend = getResendClient();
 
         let emailSent = false;
         let emailId: string | undefined;
 
-        const from = vaultEmailFrom();
         const brand = await emailBrandForOwner(supabase, user.id);
-        if (resend && from && (!isDevelopment || invitation.email === verifiedEmail)) {
-            const { data: resendData, error: emailError } = await resend.emails.send({
-                from,
-                to: invitation.email,
-                replyTo: brand.replyTo || undefined,
-                subject: brand.name === PRODUCT_NAME
-                    ? 'You have been added as a beneficiary'
-                    : `${brand.name} — you have been added as a beneficiary`,
-                html: beneficiaryInviteHtml({
-                    name: invitation.name,
-                    inviteLink: invitation.inviteLink,
-                    accessMode: invitation.accessMode,
-                    productName: brand.name,
-                }),
-            });
+        const sent = await sendMail({
+            to: invitation.email,
+            replyTo: brand.replyTo || undefined,
+            subject: brand.name === PRODUCT_NAME
+                ? 'You have been added as a beneficiary'
+                : `${brand.name} — you have been added as a beneficiary`,
+            html: beneficiaryInviteHtml({
+                name: invitation.name,
+                inviteLink: invitation.inviteLink,
+                accessMode: invitation.accessMode,
+                productName: brand.name,
+            }),
+        });
 
-            if (emailError) {
-                if (!isDevelopment) {
-                    return NextResponse.json({ error: 'Failed to send invitation email' }, { status: 500 });
-                }
-            } else {
-                emailSent = true;
-                emailId = resendData?.id;
+        if (!sent.ok) {
+            if (!isDevelopment) {
+                return NextResponse.json(
+                    { error: sent.reason === 'not_configured' ? 'Email service not configured' : 'Failed to send invitation email' },
+                    { status: 500 },
+                );
             }
-        } else if (!isDevelopment) {
-            return NextResponse.json({ error: 'Email service not configured' }, { status: 500 });
+        } else {
+            emailSent = true;
+            emailId = sent.messageId;
         }
 
         await logActivity(supabase, user.id, 'invite', 'beneficiary', beneficiaryId, {
