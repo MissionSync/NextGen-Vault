@@ -18,6 +18,8 @@ import {
     exportTooLargeError,
     MAX_EXPORT_BYTES,
     passwordExportAllowed,
+    removeExpiredExportBucket,
+    removeExpiredExportObjects,
 } from './export-delivery'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '../../..')
@@ -184,16 +186,21 @@ function mainSync() {
     assert(route.includes('includePasswords'), 'passwords are included only when requested')
     const limitAt = route.indexOf('export_reauth_attempt_allowed')
     const signAt = route.indexOf('signInWithPassword')
-    const recordAt = route.indexOf('record_export_reauth_failure')
     assert(limitAt !== -1 && signAt !== -1 && limitAt < signAt, 'the per-user attempt limit runs before signInWithPassword')
-    assert(recordAt > signAt, 'a failed password check is stored after signInWithPassword')
+    assert(!route.includes('record_export_reauth_failure'), 'the attempt is consumed by the atomic check, not a later insert')
     assert(route.includes('exportReauthLimitedError()'), 'too many password attempts return the shared limit message')
     assert(route.includes('signInWithPassword'), 'including passwords re-authenticates with the current password')
     assert(route.includes('passwordExportAllowed'), 'the password decision is the re-authentication check')
     assert(route.includes("from('vault-exports')"), 'the zip is uploaded to private export storage')
     assert(route.includes('createSignedUrl(path, EXPORT_SIGNED_URL_SECONDS)'), 'the response is a short-lived signed url')
-    assert(route.includes('cleanup_expired_vault_exports'), 'export cleans up expired zip objects')
-    assert(route.includes('expiredExportObjectNames'), 'export removes stored objects older than the retention window')
+    assert(
+        route.includes("removeExpiredExportObjects(supabase.storage.from('vault-exports'), user.id, nowMs)"),
+        'export lists and removes the signed-in user\'s expired objects through the storage API',
+    )
+    assert(route.includes('SUPABASE_SERVICE_ROLE_KEY'), 'a full bucket sweep uses the service role storage client')
+    assert(route.includes('removeExpiredExportBucket(adminBucket, nowMs)'), 'the bucket sweep lists and removes expired objects')
+    assert(!route.includes('cleanup_expired_vault_exports'), 'export does not call the SQL storage sweep')
+    assert(!route.includes('expiredExportObjectNames'), 'the route delegates expiry selection to the storage cleanup helper')
     assert(route.includes('export async function DELETE'), 'a finished download can delete its export object')
     assert(route.includes('exportPathOwnedBy'), 'delete checks the object belongs to the signed-in user')
     assert(route.includes('MAX_EXPORT_BYTES'), 'the route uses the shared export cap')
@@ -214,8 +221,110 @@ function mainSync() {
     assert(readFileSync(join(root, 'src/app/dashboard/files/page.tsx'), 'utf8').includes('ExportVaultButton'), 'the files page can download everything')
 }
 
+async function testExportCleanup() {
+    const now = Date.parse('2026-10-21T12:00:00Z')
+    const fresh = new Date(now - 60 * 1000).toISOString()
+    const stale = new Date(now - EXPORT_OBJECT_MAX_AGE_MS - 1000).toISOString()
+    const files = [
+        { name: 'fresh.zip', created_at: fresh },
+        { name: 'old.zip', created_at: stale },
+        { name: '../escape.zip', created_at: stale },
+    ]
+    for (let index = 0; index < 100; index += 1) {
+        files.push({ name: `page-${index}.zip`, created_at: fresh })
+    }
+    files.push({ name: 'second-page-old.zip', created_at: stale })
+
+    const removed: string[][] = []
+    let listCalls = 0
+    const bucket = {
+        async list(path: string, options?: { limit?: number; offset?: number }) {
+            listCalls += 1
+            assert(path === ownerId, 'cleanup lists the signed-in user folder')
+            const offset = options?.offset ?? 0
+            const limit = options?.limit ?? 100
+            return { data: files.slice(offset, offset + limit), error: null }
+        },
+        async remove(paths: string[]) {
+            removed.push(paths)
+            return { error: null }
+        },
+    }
+    const paths = await removeExpiredExportObjects(bucket, ownerId.toUpperCase(), now)
+    assert(listCalls === 2, 'cleanup pages through the storage list')
+    assert(paths.includes(`${ownerId}/old.zip`), 'an expired zip is removed through storage')
+    assert(paths.includes(`${ownerId}/second-page-old.zip`), 'an expired zip past the first page is removed')
+    assert(paths.every((path) => path === `${ownerId}/old.zip` || path === `${ownerId}/second-page-old.zip`), 'fresh exports and escaped names stay in storage')
+    assert(removed.length === 1, 'expired names are removed in one storage call')
+
+    const skipped = await removeExpiredExportObjects(bucket, '../other', now)
+    assert(skipped.length === 0 && listCalls === 2, 'cleanup ignores a folder that is not a user id')
+
+    const broken = {
+        async list() {
+            return { data: null, error: { message: 'unavailable' } }
+        },
+        async remove() {
+            throw new Error('should not remove')
+        },
+    }
+    const none = await removeExpiredExportObjects(broken, ownerId, now)
+    assert(none.length === 0, 'a storage list error skips cleanup')
+
+    const failingRemove = {
+        async list() {
+            return { data: [{ name: 'old.zip', created_at: stale }], error: null }
+        },
+        async remove() {
+            return { error: { message: 'denied' } }
+        },
+    }
+    const failedRemove = await removeExpiredExportObjects(failingRemove, ownerId, now)
+    assert(failedRemove.length === 0, 'a storage remove error reports that nothing was deleted')
+
+    const swept: string[] = []
+    const bucketSweep = {
+        async list(path: string) {
+            if (path === '') {
+                return {
+                    data: [
+                        { name: ownerId },
+                        { name: otherId },
+                        { name: 'not-a-user' },
+                        { name: 'readme.txt', created_at: stale },
+                    ],
+                    error: null,
+                }
+            }
+            if (path === ownerId) {
+                return {
+                    data: [
+                        { name: 'old.zip', created_at: stale },
+                        { name: 'fresh.zip', created_at: fresh },
+                    ],
+                    error: null,
+                }
+            }
+            if (path === otherId) {
+                return { data: [{ name: 'old.zip', created_at: stale }], error: null }
+            }
+            return { data: [], error: null }
+        },
+        async remove(paths: string[]) {
+            swept.push(...paths)
+            return { error: null }
+        },
+    }
+    const sweepPaths = await removeExpiredExportBucket(bucketSweep, now)
+    assert(sweepPaths.includes(`${ownerId}/old.zip`), 'the bucket sweep removes an expired zip from the first user')
+    assert(sweepPaths.includes(`${otherId}/old.zip`), 'the bucket sweep removes an expired zip from another user')
+    assert(!sweepPaths.some((path) => path.endsWith('fresh.zip') || path.includes('readme')), 'the bucket sweep leaves fresh objects and non-user names')
+    assert(swept.length === 2, 'the bucket sweep deletes through storage remove')
+}
+
 async function main() {
     mainSync()
+    await testExportCleanup()
 
     const db = new PGlite()
     await db.exec(`
@@ -369,69 +478,84 @@ async function main() {
     )
     assert(afterOwnerDelete[0]?.n === 0, 'the owner can delete their export object')
 
-    await db.exec('RESET ROLE')
-    await db.exec(`
-        INSERT INTO storage.objects (bucket_id, name, created_at) VALUES
-            ('vault-exports', '${ownerId}/55555555-5555-4555-8555-555555555555.zip', NOW() - interval '6 minutes'),
-            ('vault-exports', '${ownerId}/66666666-6666-4666-8666-666666666666.zip', NOW());
-    `)
-    await asUser(ownerId, 'authenticated', 'SELECT public.cleanup_expired_vault_exports()')
-    await db.exec('RESET ROLE')
-    const remaining = await db.query<{ name: string }>(
-        `SELECT name FROM storage.objects WHERE bucket_id = 'vault-exports' ORDER BY name`,
-    )
-    assert(remaining.rows.length === 1, 'cleanup removes exports older than five minutes')
-    assert(remaining.rows[0]?.name.endsWith('66666666-6666-4666-8666-666666666666.zip'), 'a fresh export survives cleanup')
-    let anonCleanupBlocked = false
+    let sweepGone = false
     try {
-        await asUser(null, 'anon', 'SELECT public.cleanup_expired_vault_exports()')
+        await db.exec('RESET ROLE')
+        await db.query('SELECT public.cleanup_expired_vault_exports()')
     } catch {
-        anonCleanupBlocked = true
+        sweepGone = true
     }
-    assert(anonCleanupBlocked, 'anonymous callers cannot run export cleanup')
+    assert(sweepGone, 'the SQL export sweep is not installed')
     assert(sql.includes(String(MAX_EXPORT_BYTES)), 'the export SQL uses the shared byte cap')
-    assert(sql.includes("interval '5 minutes'"), 'export SQL deletes objects older than five minutes')
-    assert(sql.includes(`v_count < ${EXPORT_REAUTH_MAX_FAILURES}`), 'export SQL allows fewer than the shared failure cap')
+    assert(sql.includes('DROP FUNCTION IF EXISTS public.cleanup_expired_vault_exports()'), 'applying the script removes the SQL sweep')
+    assert(!sql.includes('DELETE FROM storage.objects'), 'export SQL does not delete storage objects')
+    assert(sql.includes('ON CONFLICT (user_id) DO UPDATE'), 're-auth attempts use one conditional upsert')
+    assert(sql.includes(`attempts < ${EXPORT_REAUTH_MAX_FAILURES}`), 'the upsert increments only while attempts stay under the cap')
+    assert(sql.includes(`attempts <= ${EXPORT_REAUTH_MAX_FAILURES}`), 'the attempt row cannot store more than the cap')
     assert(sql.includes(`interval '${EXPORT_REAUTH_WINDOW_MINUTES} minutes'`), 'export SQL uses the shared failure window')
+    assert(!sql.includes('SELECT count(*) INTO'), 'the limit is not a count followed by a later insert')
+    assert(sql.includes('DROP FUNCTION IF EXISTS public.record_export_reauth_failure()'), 'the separate failure insert is removed')
 
     await db.exec('RESET ROLE')
     await db.exec(`INSERT INTO auth.users (id) VALUES ('${ownerId}'), ('${otherId}')`)
-    const openAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
-        ownerId,
-        'authenticated',
-        'SELECT public.export_reauth_attempt_allowed()',
-    )
-    assert(openAttempts[0]?.export_reauth_attempt_allowed === true, 'a user with no failures can re-authenticate')
+    let allowedCount = 0
     for (let attempt = 0; attempt < EXPORT_REAUTH_MAX_FAILURES; attempt += 1) {
-        await asUser(ownerId, 'authenticated', 'SELECT public.record_export_reauth_failure()')
+        const rows = await asUser<{ export_reauth_attempt_allowed: boolean }>(
+            ownerId,
+            'authenticated',
+            'SELECT public.export_reauth_attempt_allowed()',
+        )
+        if (rows[0]?.export_reauth_attempt_allowed === true) allowedCount += 1
     }
+    assert(allowedCount === EXPORT_REAUTH_MAX_FAILURES, 'five attempts in the window are consumed by the check itself')
     const blockedAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
         ownerId,
         'authenticated',
         'SELECT public.export_reauth_attempt_allowed()',
     )
-    assert(blockedAttempts[0]?.export_reauth_attempt_allowed === false, 'five failures in the window block another attempt')
+    assert(blockedAttempts[0]?.export_reauth_attempt_allowed === false, 'a sixth attempt in the window is rejected')
+    await db.exec('RESET ROLE')
+    const storedAttempts = await db.query<{ attempts: number }>(
+        `SELECT attempts FROM public.export_reauth_attempts WHERE user_id = '${ownerId}'`,
+    )
+    assert(Number(storedAttempts.rows[0]?.attempts) === EXPORT_REAUTH_MAX_FAILURES, 'the counter does not pass five when another attempt is rejected')
     const otherAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
         otherId,
         'authenticated',
         'SELECT public.export_reauth_attempt_allowed()',
     )
-    assert(otherAttempts[0]?.export_reauth_attempt_allowed === true, 'another user is not blocked by these failures')
+    assert(otherAttempts[0]?.export_reauth_attempt_allowed === true, 'another user is not blocked by these attempts')
     await db.exec('RESET ROLE')
-    await db.exec(`UPDATE public.export_reauth_failures SET created_at = NOW() - interval '16 minutes'`)
+    await db.exec(`UPDATE public.export_reauth_attempts SET window_start = NOW() - interval '16 minutes', attempts = ${EXPORT_REAUTH_MAX_FAILURES} WHERE user_id = '${ownerId}'`)
     const agedAttempts = await asUser<{ export_reauth_attempt_allowed: boolean }>(
         ownerId,
         'authenticated',
         'SELECT public.export_reauth_attempt_allowed()',
     )
-    assert(agedAttempts[0]?.export_reauth_attempt_allowed === true, 'failures older than 15 minutes no longer count')
+    assert(agedAttempts[0]?.export_reauth_attempt_allowed === true, 'attempts older than 15 minutes no longer count')
+    await db.exec('RESET ROLE')
+    const resetAttempts = await db.query<{ attempts: number }>(
+        `SELECT attempts FROM public.export_reauth_attempts WHERE user_id = '${ownerId}'`,
+    )
+    assert(Number(resetAttempts.rows[0]?.attempts) === 1, 'an expired window starts again at one attempt')
     let failuresHidden = false
     try {
-        await asUser(ownerId, 'authenticated', 'SELECT count(*) FROM public.export_reauth_failures')
+        await asUser(ownerId, 'authenticated', 'SELECT count(*) FROM public.export_reauth_attempts')
     } catch {
         failuresHidden = true
     }
     assert(failuresHidden, 'clients cannot read the password-attempt table')
+    let directWriteBlocked = false
+    try {
+        await asUser(
+            ownerId,
+            'authenticated',
+            `INSERT INTO public.export_reauth_attempts (user_id, attempts) VALUES ('${ownerId}', 0)`,
+        )
+    } catch {
+        directWriteBlocked = true
+    }
+    assert(directWriteBlocked, 'clients cannot write the password-attempt counter')
     let anonReauthBlocked = false
     try {
         await asUser(null, 'anon', 'SELECT public.export_reauth_attempt_allowed()')
@@ -439,6 +563,35 @@ async function main() {
         anonReauthBlocked = true
     }
     assert(anonReauthBlocked, 'anonymous callers cannot check the password-attempt limit')
+
+    await db.exec('RESET ROLE')
+    await db.exec(`
+        CREATE TABLE public.export_reauth_failures (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+            created_at timestamptz NOT NULL DEFAULT NOW()
+        );
+        INSERT INTO public.export_reauth_failures (user_id, created_at)
+        SELECT '${otherId}', NOW() - interval '1 minute'
+        FROM generate_series(1, 6);
+        INSERT INTO public.export_reauth_failures (user_id, created_at)
+        VALUES ('${otherId}', NOW() - interval '16 minutes');
+    `)
+    await db.exec(readFileSync(join(root, 'database/vault-export.sql'), 'utf8'))
+    const migrated = await db.query<{ attempts: number }>(
+        `SELECT attempts FROM public.export_reauth_attempts WHERE user_id = '${otherId}'`,
+    )
+    assert(Number(migrated.rows[0]?.attempts) === EXPORT_REAUTH_MAX_FAILURES, 'recent failure rows move into the attempt counter and stay capped at five')
+    const oldFailures = await db.query<{ name: string | null }>(
+        `SELECT to_regclass('public.export_reauth_failures')::text AS name`,
+    )
+    assert(oldFailures.rows[0]?.name == null, 'the old failure table is removed when the script is applied')
+    const stillBlocked = await asUser<{ export_reauth_attempt_allowed: boolean }>(
+        otherId,
+        'authenticated',
+        'SELECT public.export_reauth_attempt_allowed()',
+    )
+    assert(stillBlocked[0]?.export_reauth_attempt_allowed === false, 'a migrated lockout still rejects another attempt')
 
     await db.close()
     if (failed > 0) {

@@ -59,40 +59,45 @@ USING (
     AND (storage.foldername(name))[1] = auth.uid()::text
 );
 
--- Opportunistic and scheduled cleanup. Signed links last 2 minutes; objects older than 5 minutes are removed.
-CREATE OR REPLACE FUNCTION public.cleanup_expired_vault_exports()
-RETURNS integer
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, storage
-AS $$
-DECLARE
-    v_count integer;
-BEGIN
-    DELETE FROM storage.objects
-    WHERE bucket_id = 'vault-exports'
-      AND created_at < NOW() - interval '5 minutes';
-    GET DIAGNOSTICS v_count = ROW_COUNT;
-    RETURN v_count;
-END;
-$$;
+-- Expired export zips are removed by the API through Storage list/remove.
+-- The signed-in user's folder is always listed. When SUPABASE_SERVICE_ROLE_KEY is set,
+-- the API also lists every folder in the private bucket and removes expired objects.
+-- Do not restore a SQL sweep: deleting storage.objects leaves the underlying file in place.
+DROP FUNCTION IF EXISTS public.cleanup_expired_vault_exports();
 
-REVOKE ALL ON FUNCTION public.cleanup_expired_vault_exports() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.cleanup_expired_vault_exports() TO authenticated;
-
--- Per-user password failures for export. Checked before signInWithPassword so the shared server IP is not the only limit.
-CREATE TABLE IF NOT EXISTS public.export_reauth_failures (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    created_at timestamptz NOT NULL DEFAULT NOW()
+-- One row per user so the check and increment share a row lock.
+-- The cap matches EXPORT_REAUTH_MAX_FAILURES (5) and the window matches
+-- EXPORT_REAUTH_WINDOW_MINUTES (15) in src/lib/vault/export-delivery.ts.
+CREATE TABLE IF NOT EXISTS public.export_reauth_attempts (
+    user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    attempts integer NOT NULL DEFAULT 0,
+    window_start timestamptz NOT NULL DEFAULT NOW(),
+    CONSTRAINT export_reauth_attempts_count_check CHECK (attempts >= 0 AND attempts <= 5)
 );
 
-CREATE INDEX IF NOT EXISTS export_reauth_failures_user_created_idx
-    ON public.export_reauth_failures (user_id, created_at);
+ALTER TABLE public.export_reauth_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.export_reauth_attempts FROM PUBLIC, anon, authenticated;
 
-ALTER TABLE public.export_reauth_failures ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.export_reauth_failures FROM PUBLIC, anon, authenticated;
+-- Keep a lockout that was stored as individual failure rows.
+DO $$
+BEGIN
+    IF to_regclass('public.export_reauth_failures') IS NOT NULL THEN
+        INSERT INTO public.export_reauth_attempts (user_id, attempts, window_start)
+        SELECT user_id, LEAST(count(*)::integer, 5), min(created_at)
+        FROM public.export_reauth_failures
+        WHERE created_at > NOW() - interval '15 minutes'
+        GROUP BY user_id
+        ON CONFLICT (user_id) DO UPDATE
+        SET attempts = GREATEST(public.export_reauth_attempts.attempts, EXCLUDED.attempts),
+            window_start = LEAST(public.export_reauth_attempts.window_start, EXCLUDED.window_start);
+    END IF;
+END $$;
 
+DROP FUNCTION IF EXISTS public.record_export_reauth_failure();
+DROP TABLE IF EXISTS public.export_reauth_failures;
+
+-- Atomically consumes one try. Concurrent calls lock the same user row, so the
+-- counter cannot pass 5. A later insert is not required and cannot race ahead.
 CREATE OR REPLACE FUNCTION public.export_reauth_attempt_allowed()
 RETURNS boolean
 LANGUAGE plpgsql
@@ -101,36 +106,31 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-    v_count integer;
+    v_attempts integer;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN false;
     END IF;
-    SELECT count(*) INTO v_count
-    FROM public.export_reauth_failures
-    WHERE user_id = auth.uid()
-      AND created_at > NOW() - interval '15 minutes';
-    RETURN v_count < 5;
-END;
-$$;
 
-CREATE OR REPLACE FUNCTION public.record_export_reauth_failure()
-RETURNS void
-LANGUAGE plpgsql
-VOLATILE
-SECURITY DEFINER
-SET search_path = public
-AS $$
-BEGIN
-    IF auth.uid() IS NULL THEN
-        RAISE EXCEPTION 'not allowed';
-    END IF;
-    INSERT INTO public.export_reauth_failures (user_id)
-    VALUES (auth.uid());
+    INSERT INTO public.export_reauth_attempts (user_id, attempts, window_start)
+    VALUES (auth.uid(), 1, NOW())
+    ON CONFLICT (user_id) DO UPDATE
+    SET
+        attempts = CASE
+            WHEN public.export_reauth_attempts.window_start <= NOW() - interval '15 minutes' THEN 1
+            ELSE public.export_reauth_attempts.attempts + 1
+        END,
+        window_start = CASE
+            WHEN public.export_reauth_attempts.window_start <= NOW() - interval '15 minutes' THEN NOW()
+            ELSE public.export_reauth_attempts.window_start
+        END
+    WHERE public.export_reauth_attempts.window_start <= NOW() - interval '15 minutes'
+       OR public.export_reauth_attempts.attempts < 5
+    RETURNING public.export_reauth_attempts.attempts INTO v_attempts;
+
+    RETURN v_attempts IS NOT NULL;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.export_reauth_attempt_allowed() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.export_reauth_attempt_allowed() TO authenticated;
-REVOKE ALL ON FUNCTION public.record_export_reauth_failure() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.record_export_reauth_failure() TO authenticated;
