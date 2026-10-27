@@ -1,3 +1,4 @@
+import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { logActivity } from '@/lib/vault/activity-log'
@@ -5,14 +6,26 @@ import { decryptFile, decryptSecret, getMasterKey, isServerEncrypted } from '@/l
 import { buildVaultExport, type ExportFileInput } from '@/lib/vault/export-archive'
 import {
     EXPORT_SIGNED_URL_SECONDS,
-    expiredExportObjectNames,
     exportObjectPath,
     exportPathOwnedBy,
     exportReauthLimitedError,
     exportTooLargeError,
     MAX_EXPORT_BYTES,
     passwordExportAllowed,
+    removeExpiredExportBucket,
+    removeExpiredExportObjects,
 } from '@/lib/vault/export-delivery'
+
+function vaultExportAdminBucket() {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (!url || !serviceKey) return null
+    const bucket = createServiceClient(url, serviceKey).storage.from('vault-exports')
+    return {
+        list: (path: string, options?: { limit?: number; offset?: number }) => bucket.list(path, options),
+        remove: (paths: string[]) => bucket.remove(paths),
+    }
+}
 
 function cell(value: unknown): string {
     if (value == null) return ''
@@ -27,14 +40,15 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    await supabase.rpc('cleanup_expired_vault_exports')
-    const { data: storedExports } = await supabase.storage.from('vault-exports').list(user.id, { limit: 100 })
-    const staleNames = expiredExportObjectNames(
-        (storedExports || []).map((entry) => ({ name: entry.name, createdAt: entry.created_at })),
-        Date.now(),
-    )
-    if (staleNames.length > 0) {
-        await supabase.storage.from('vault-exports').remove(staleNames.map((name) => `${user.id}/${name}`))
+    const nowMs = Date.now()
+    try {
+        await removeExpiredExportObjects(supabase.storage.from('vault-exports'), user.id, nowMs)
+        const adminBucket = vaultExportAdminBucket()
+        if (adminBucket) {
+            await removeExpiredExportBucket(adminBucket, nowMs)
+        }
+    } catch {
+        // Cleanup is opportunistic. A storage failure still allows this export.
     }
 
     const body = await request.json().catch(() => ({}))
@@ -57,7 +71,6 @@ export async function POST(request: Request) {
             password,
         })
         if (reauthError) {
-            await supabase.rpc('record_export_reauth_failure')
             return NextResponse.json({ error: 'Confirm your password to include saved passwords.' }, { status: 401 })
         }
         includePasswords = passwordExportAllowed(true, reauthError == null)
