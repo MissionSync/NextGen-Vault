@@ -209,15 +209,22 @@ assert(readFileSync(join(root, 'src/app/page.tsx'), 'utf8').includes('<PublicFoo
 
 const readme = readFileSync(join(root, 'README.md'), 'utf8')
 assert(readme.startsWith('# NextGen Vault'), 'README title is NextGen Vault')
-assert(readme.includes('NextGen Vault: your secure legacy vault'), 'README describes it as a legacy vault')
+assert(readme.includes('Your secure legacy vault'), 'README describes it as a legacy vault')
+assert(readme.includes('support@nextgen-vault.com'), 'README names the security contact')
 assert(!readme.includes('Legacy Vault'), 'README does not use Legacy Vault as the product name')
+assert(!/\bMIT\b/.test(readme), 'README does not claim the MIT license')
 assert(/Next\.js 16/.test(readme), 'README names Next.js 16')
 assert(!/Next\.js 15/.test(readme) && !/Next\.js-15/.test(readme), 'README does not claim Next.js 15')
 assert(!/rate limiting/i.test(readme), 'README does not claim rate limiting')
 
 const license = readFileSync(join(root, 'LICENSE'), 'utf8')
 assert(license.includes('Copyright (c) 2026 Poietes LLC'), 'LICENSE copyright is Poietes LLC 2026')
-assert(/Permission is hereby granted/.test(license), 'LICENSE is the MIT license')
+assert(license.includes('All rights reserved'), 'LICENSE reserves all rights')
+assert(!/Permission is hereby granted/.test(license), 'LICENSE is not the MIT license')
+assert(license.includes('support@nextgen-vault.com'), 'LICENSE names the security contact')
+const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { license?: string; private?: boolean }
+assert(packageJson.license === 'UNLICENSED', 'package.json license is UNLICENSED')
+assert(packageJson.private === true, 'package.json is private')
 
 assert(existsSync(join(root, '.github/workflows/ci.yml')), 'CI workflow exists')
 assert(existsSync(join(root, '.github/dependabot.yml')), 'Dependabot config exists')
