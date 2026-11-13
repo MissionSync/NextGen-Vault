@@ -96,7 +96,7 @@ Login and signup map Supabase `email_not_confirmed` to a confirmation message an
 - API routes: `/api/stripe/checkout`, `/api/stripe/webhook`, `/api/stripe/portal`
 - Without `STRIPE_SECRET_KEY`, the server logs "STRIPE_SECRET_KEY is not set. Payment features will not work."
 - Full checkout flow testing requires Stripe test mode keys and the subscriptions database table
-- Stripe API version: `2026-03-25.dahlia`
+- Stripe API version: `2026-10-28.endive`
 
 ## Build & Lint
 
