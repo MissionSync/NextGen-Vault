@@ -8,7 +8,7 @@ if (!stripeSecretKey) {
 
 export const stripe = stripeSecretKey
     ? new Stripe(stripeSecretKey, {
-        apiVersion: '2026-03-25.dahlia',
+        apiVersion: '2026-10-28.endive',
         typescript: true,
     })
     : null
