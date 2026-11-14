@@ -23,17 +23,25 @@ export type AuthErrorLike = {
     status?: number
 }
 
-const CONFIRM_EMAIL =
+export const EMAIL_CONFIRMATION_MESSAGE =
     'Confirm your email before signing in. Open the verification link, then try again.'
 
 const WEAK_PASSWORD =
     'Password must be at least 10 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.'
 
+export const RATE_LIMIT_MESSAGE = 'Too many attempts. Wait a minute and try again.'
+
+export const PASSWORD_RESET_SENT = 'If an account exists for that email, we sent a reset link.'
+
+const PASSWORD_RESET_UNAVAILABLE = 'We could not send a reset link right now. Try again later.'
+
+export const PASSWORD_RESET_SESSION_EXPIRED = 'This reset link is no longer valid. Request a new one.'
+
 /**
  * Maps Supabase Auth failures to a message that is safe to show in the form.
  * Unknown login failures stay generic so the form does not reveal which field was wrong.
  */
-export function messageForAuthError(error: AuthErrorLike, action: 'login' | 'signup'): string {
+export function messageForAuthError(error: AuthErrorLike, action: 'login' | 'signup' | 'update'): string {
     const code = error.code ?? ''
     const message = (error.message ?? '').toLowerCase()
 
@@ -42,11 +50,11 @@ export function messageForAuthError(error: AuthErrorLike, action: 'login' | 'sig
     }
 
     if (code === 'email_not_confirmed' || message.includes('email not confirmed')) {
-        return CONFIRM_EMAIL
+        return EMAIL_CONFIRMATION_MESSAGE
     }
 
     if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
-        return 'Too many attempts. Wait a minute and try again.'
+        return RATE_LIMIT_MESSAGE
     }
 
     if (code === 'user_already_exists' || code === 'email_exists') {
@@ -59,6 +67,10 @@ export function messageForAuthError(error: AuthErrorLike, action: 'login' | 'sig
 
     if (action === 'login') {
         return 'Invalid email or password'
+    }
+
+    if (action === 'update') {
+        return 'Could not update your password. Please try again.'
     }
 
     return 'Failed to create account. Please try again.'
@@ -79,7 +91,7 @@ export function messageForResendConfirmation(error: AuthErrorLike | null): { err
 
     const code = error.code ?? ''
     if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
-        return { error: 'Too many attempts. Wait a minute and try again.' }
+        return { error: RATE_LIMIT_MESSAGE }
     }
 
     const message = error.message ?? ''
@@ -94,4 +106,56 @@ export function messageForResendConfirmation(error: AuthErrorLike | null): { err
 /** Supabase returns a user with no identities when the email is already registered and confirmation is on. */
 export function isObfuscatedExistingUser(identities: unknown): boolean {
     return Array.isArray(identities) && identities.length === 0
+}
+
+const resetEmailSchema = z.string().email('Enter a valid email address.')
+
+export function passwordResetEmailError(email: unknown): string | null {
+    const value = typeof email === 'string' ? email.trim() : email
+    const parsed = resetEmailSchema.safeParse(value)
+    if (!parsed.success) {
+        return parsed.error.issues[0]?.message ?? 'Enter a valid email address.'
+    }
+    return null
+}
+
+/**
+ * Password reset must not reveal whether an address is registered.
+ * Rate limits and auth-service failures are the exceptions.
+ */
+export function messageForPasswordReset(error: AuthErrorLike | null): { error: string } | { message: string } {
+    if (!error) return { message: PASSWORD_RESET_SENT }
+
+    const code = error.code ?? ''
+    if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
+        return { error: RATE_LIMIT_MESSAGE }
+    }
+
+    const message = error.message ?? ''
+    const status = error.status
+    if (status == null || status === 0 || status >= 500 || /fetch failed|network|enotfound/i.test(message)) {
+        return { error: PASSWORD_RESET_UNAVAILABLE }
+    }
+
+    return { message: PASSWORD_RESET_SENT }
+}
+
+export function updatePasswordInputError(password: unknown, confirmPassword: unknown): string | null {
+    const parsed = z.object({
+        password: signupPasswordSchema,
+        confirmPassword: z.string().min(1, 'Confirm your password'),
+    }).safeParse({ password, confirmPassword })
+
+    const messages = parsed.success ? [] : parsed.error.issues.map((issue) => issue.message)
+    if (
+        typeof password === 'string' &&
+        password.length > 0 &&
+        typeof confirmPassword === 'string' &&
+        confirmPassword.length > 0 &&
+        password !== confirmPassword
+    ) {
+        messages.push('Passwords do not match')
+    }
+    if (messages.length === 0) return null
+    return messages.join('. ')
 }

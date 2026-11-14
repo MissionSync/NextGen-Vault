@@ -13,7 +13,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/lib/vault/vault.test.ts && tsx src/lib/firms/isolation.test.ts && tsx src/lib/firms/invites.test.ts && tsx src/lib/firms/branding.test.ts && tsx src/lib/vault/export.test.ts && tsx src/lib/email/mailer.test.ts"
+    "test": "tsx src/lib/vault/vault.test.ts && tsx src/lib/firms/isolation.test.ts && tsx src/lib/firms/invites.test.ts && tsx src/lib/firms/branding.test.ts && tsx src/lib/vault/export.test.ts && tsx src/lib/email/mailer.test.ts && tsx src/lib/auth/auth.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

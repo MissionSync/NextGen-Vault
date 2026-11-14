@@ -4,7 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { isObfuscatedExistingUser, messageForAuthError, messageForResendConfirmation, signupPasswordSchema } from '@/lib/auth/credentials'
+import {
+    PASSWORD_RESET_SESSION_EXPIRED,
+    isObfuscatedExistingUser,
+    messageForAuthError,
+    messageForPasswordReset,
+    messageForResendConfirmation,
+    passwordResetEmailError,
+    signupPasswordSchema,
+    updatePasswordInputError,
+} from '@/lib/auth/credentials'
 import { acceptFirmClientInvite } from '@/lib/firms/invites'
 import { acceptBeneficiaryInvite } from '@/lib/vault/invites'
 import { isInviteToken } from '@/lib/vault/tokens'
@@ -182,6 +191,56 @@ export async function resendSignupConfirmation(formData: FormData) {
         console.error('Resend confirmation failed:', error)
         return messageForResendConfirmation({ message: error instanceof Error ? error.message : 'fetch failed', status: 0 })
     }
+}
+
+export async function requestPasswordReset(formData: FormData) {
+    const email = formData.get('email')
+    const inputError = passwordResetEmailError(email)
+    if (inputError) return { error: inputError }
+
+    const address = String(email).trim()
+    try {
+        const supabase = await createClient()
+        const origin = await requestOrigin()
+        if (!origin) {
+            return messageForPasswordReset({ message: 'missing origin', status: 0 })
+        }
+        const { error } = await supabase.auth.resetPasswordForEmail(address, {
+            redirectTo: `${origin}/auth/callback?next=/update-password`,
+        })
+        if (error) {
+            console.error('Password reset error:', error.code, error.message)
+        }
+        return messageForPasswordReset(error)
+    } catch (error) {
+        console.error('Password reset failed:', error)
+        return messageForPasswordReset({
+            message: error instanceof Error ? error.message : 'fetch failed',
+            status: 0,
+        })
+    }
+}
+
+export async function updatePassword(formData: FormData) {
+    const password = formData.get('password')
+    const confirmPassword = formData.get('confirmPassword')
+    const inputError = updatePasswordInputError(password, confirmPassword)
+    if (inputError) return { error: inputError }
+
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+        return { error: PASSWORD_RESET_SESSION_EXPIRED }
+    }
+
+    const { error } = await supabase.auth.updateUser({ password: String(password) })
+    if (error) {
+        console.error('Password update error:', error.code, error.message)
+        return { error: messageForAuthError(error, 'update') }
+    }
+
+    revalidatePath('/', 'layout')
+    redirect('/dashboard')
 }
 
 export async function logout() {
