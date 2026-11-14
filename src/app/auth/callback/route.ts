@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server'
+import { safeNextPath } from '@/lib/auth/redirect'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: Request) {
     const { searchParams, origin } = new URL(request.url)
     const code = searchParams.get('code')
-    const rawNext = searchParams.get('next') ?? '/dashboard'
-
-    // Prevent open redirect: only allow relative paths starting with /
-    // and disallow protocol-relative URLs (//evil.com)
-    const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard'
+    // Signup confirmation and invites omit `next` and land on /dashboard.
+    // Recovery links pass next=/update-password. Anything else with a protocol or "//" is dropped.
+    const next = safeNextPath(searchParams.get('next'))
 
     if (code) {
         const supabase = await createClient()

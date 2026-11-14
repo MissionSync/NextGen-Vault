@@ -9,15 +9,17 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { FolderLock, Loader2 } from 'lucide-react'
 
-export function AuthCodeErrorForm() {
+export function AuthCodeErrorForm({ initialEmail = '' }: { initialEmail?: string }) {
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [message, setMessage] = useState<string | null>(null)
+    const [email, setEmail] = useState(initialEmail)
 
     const handleSubmit = async (formData: FormData) => {
         setIsLoading(true)
         setError(null)
         setMessage(null)
+        setEmail(String(formData.get('email') ?? ''))
         try {
             const result = await resendSignupConfirmation(formData)
             if (result && 'error' in result) {
@@ -69,6 +71,8 @@ export function AuthCodeErrorForm() {
                                 autoComplete="email"
                                 required
                                 disabled={isLoading}
+                                value={email}
+                                onChange={(event) => setEmail(event.target.value)}
                             />
                         </div>
                         <Button type="submit" className="w-full" disabled={isLoading}>

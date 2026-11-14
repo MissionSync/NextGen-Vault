@@ -3,13 +3,14 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { login } from '@/app/auth/actions'
+import { EMAIL_CONFIRMATION_MESSAGE } from '@/lib/auth/credentials'
+import { isNextRedirect } from '@/lib/auth/redirect'
 import { AuthBrand, authBrandStyle, type AuthBrandInfo } from '@/components/auth-brand'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
 
 export function LoginForm({
     emailParam,
@@ -23,21 +24,31 @@ export function LoginForm({
     brand: AuthBrandInfo | null
 }) {
     const [isLoading, setIsLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    // A React form action clears uncontrolled fields, so the address stays in state.
+    const [email, setEmail] = useState(emailParam)
 
     const handleSubmit = async (formData: FormData) => {
         setIsLoading(true)
+        setError(null)
+        setEmail(String(formData.get('email') ?? ''))
         try {
             const result = await login(formData)
             if (result?.error) {
-                toast.error(result.error)
+                setError(result.error)
             }
-        } catch (error) {
-            console.error('Login error:', error)
-            toast.error('Something went wrong. Please try again.')
+        } catch (submitError) {
+            if (isNextRedirect(submitError)) throw submitError
+            console.error('Login error:', submitError)
+            setError('Something went wrong. Please try again.')
         } finally {
             setIsLoading(false)
         }
     }
+
+    const resendHref = email
+        ? `/auth/auth-code-error?email=${encodeURIComponent(email)}`
+        : '/auth/auth-code-error'
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-gray-900" style={authBrandStyle(brand)}>
@@ -50,6 +61,18 @@ export function LoginForm({
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
+                    {error && (
+                        <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-500 dark:border-red-800 dark:bg-red-900/10">
+                            {error}
+                            {error === EMAIL_CONFIRMATION_MESSAGE && (
+                                <p className="mt-2">
+                                    <Link href={resendHref} className="font-medium underline">
+                                        Resend confirmation email
+                                    </Link>
+                                </p>
+                            )}
+                        </div>
+                    )}
                     <form action={handleSubmit} className="space-y-4">
                         {inviteToken && <input type="hidden" name="inviteToken" value={inviteToken} />}
                         {firmInvite && <input type="hidden" name="firmInvite" value={firmInvite} />}
@@ -70,9 +93,11 @@ export function LoginForm({
                                 name="email"
                                 type="email"
                                 placeholder="name@example.com"
+                                autoComplete="email"
                                 required
                                 disabled={isLoading}
-                                defaultValue={emailParam}
+                                value={email}
+                                onChange={(event) => setEmail(event.target.value)}
                             />
                         </div>
                         <div className="space-y-2">
@@ -89,6 +114,7 @@ export function LoginForm({
                                 id="password"
                                 name="password"
                                 type="password"
+                                autoComplete="current-password"
                                 required
                                 disabled={isLoading}
                             />
