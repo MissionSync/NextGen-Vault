@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { listActivity } from '@/app/vault/activity'
 import { ActivityLog } from '@/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -38,33 +38,26 @@ const ACTION_TYPES = [
 
 export default function ActivityPage() {
     const [logs, setLogs] = useState<ActivityLog[]>([])
-    const [filteredLogs, setFilteredLogs] = useState<ActivityLog[]>([])
     const [loading, setLoading] = useState(true)
     const [filterAction, setFilterAction] = useState('all')
+    const filteredLogs = useMemo(
+        () => filterAction === 'all' ? logs : logs.filter(log => log.action === filterAction),
+        [filterAction, logs],
+    )
 
     useEffect(() => {
-        loadActivity()
+        const loadActivity = async () => {
+            try {
+                const data = await listActivity()
+                setLogs(data)
+            } catch (error) {
+                console.error('Failed to load activity:', error)
+            } finally {
+                setLoading(false)
+            }
+        }
+        void loadActivity()
     }, [])
-
-    useEffect(() => {
-        if (filterAction === 'all') {
-            setFilteredLogs(logs)
-        } else {
-            setFilteredLogs(logs.filter(log => log.action === filterAction))
-        }
-    }, [filterAction, logs])
-
-    const loadActivity = async () => {
-        try {
-            const data = await listActivity()
-            setLogs(data)
-            setFilteredLogs(data)
-        } catch (error) {
-            console.error('Failed to load activity:', error)
-        } finally {
-            setLoading(false)
-        }
-    }
 
     const exportToCSV = () => {
         const headers = ['Date', 'Action', 'Resource Type', 'Description']

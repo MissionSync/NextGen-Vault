@@ -21,30 +21,30 @@ export default function DashboardPage() {
     const [refreshKey, setRefreshKey] = useState(0)
 
     useEffect(() => {
-        loadFiles()
-        loadBeneficiaries()
+        const loadFiles = async () => {
+            try {
+                setLoading(true)
+                const data = await listFiles()
+                setFiles(data)
+            } catch (error) {
+                console.error('Failed to load files:', error)
+            } finally {
+                setLoading(false)
+            }
+        }
+
+        const loadBeneficiaries = async () => {
+            try {
+                const data = await listBeneficiaries()
+                setBeneficiaries(data.slice(0, 3))
+            } catch (error) {
+                console.error('Failed to load beneficiaries:', error)
+            }
+        }
+
+        void loadFiles()
+        void loadBeneficiaries()
     }, [refreshKey])
-
-    const loadFiles = async () => {
-        try {
-            setLoading(true)
-            const data = await listFiles()
-            setFiles(data)
-        } catch (error) {
-            console.error('Failed to load files:', error)
-        } finally {
-            setLoading(false)
-        }
-    }
-
-    const loadBeneficiaries = async () => {
-        try {
-            const data = await listBeneficiaries()
-            setBeneficiaries(data.slice(0, 3))
-        } catch (error) {
-            console.error('Failed to load beneficiaries:', error)
-        }
-    }
 
     const handleUploadComplete = () => {
         setRefreshKey(prev => prev + 1)
