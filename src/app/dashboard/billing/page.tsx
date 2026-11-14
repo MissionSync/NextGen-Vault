@@ -46,20 +46,19 @@ function BillingContent() {
     const canceled = searchParams.get('canceled')
 
     useEffect(() => {
-        loadSubscription()
-    }, [])
-
-    const loadSubscription = async () => {
-        try {
-            setLoading(true)
-            const sub = await getUserSubscription()
-            setSubscription(sub)
-        } catch (error) {
-            console.error('Failed to load subscription:', error)
-        } finally {
-            setLoading(false)
+        const loadSubscription = async () => {
+            try {
+                setLoading(true)
+                const sub = await getUserSubscription()
+                setSubscription(sub)
+            } catch (error) {
+                console.error('Failed to load subscription:', error)
+            } finally {
+                setLoading(false)
+            }
         }
-    }
+        void loadSubscription()
+    }, [])
 
     const handleCheckout = async (planType: string) => {
         try {

@@ -40,10 +40,6 @@ export default function MemoriesPage() {
     const [showPassword, setShowPassword] = useState<Record<string, boolean>>({})
     const [isAddPasswordOpen, setIsAddPasswordOpen] = useState(false)
 
-    useEffect(() => {
-        loadData()
-    }, [])
-
     const loadData = async () => {
         setIsLoading(true)
         try {
@@ -60,6 +56,13 @@ export default function MemoriesPage() {
             setIsLoading(false)
         }
     }
+
+    useEffect(() => {
+        const load = async () => {
+            await loadData()
+        }
+        void load()
+    }, [])
 
     const handleAddPassword = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()

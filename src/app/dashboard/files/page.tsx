@@ -56,22 +56,21 @@ export default function FilesPage() {
     const [bulkActionLoading, setBulkActionLoading] = useState(false)
 
     useEffect(() => {
-        loadFiles()
-    }, [refreshKey])
-
-    const loadFiles = async () => {
-        try {
-            setLoading(true)
-            const [ownFiles, shared] = await Promise.all([listFiles(), listSharedFiles()])
-            setFiles(ownFiles)
-            setSharedFiles(shared)
-        } catch (error) {
-            console.error('Failed to load files:', error)
-            toast.error('Failed to load files')
-        } finally {
-            setLoading(false)
+        const loadFiles = async () => {
+            try {
+                setLoading(true)
+                const [ownFiles, shared] = await Promise.all([listFiles(), listSharedFiles()])
+                setFiles(ownFiles)
+                setSharedFiles(shared)
+            } catch (error) {
+                console.error('Failed to load files:', error)
+                toast.error('Failed to load files')
+            } finally {
+                setLoading(false)
+            }
         }
-    }
+        void loadFiles()
+    }, [refreshKey])
 
     const handleUploadComplete = () => {
         setRefreshKey(prev => prev + 1)

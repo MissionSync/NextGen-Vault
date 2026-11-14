@@ -57,22 +57,21 @@ export default function StoragePage() {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
-        loadStorageData()
-    }, [])
-
-    const loadStorageData = async () => {
-        try {
-            setLoading(true)
-            const overview = await getStorageOverview()
-            setStats(overview.stats)
-            setQuota(overview.quota)
-            setSuggestions(overview.suggestions)
-        } catch (error) {
-            console.error('Failed to load storage data:', error)
-        } finally {
-            setLoading(false)
+        const loadStorageData = async () => {
+            try {
+                setLoading(true)
+                const overview = await getStorageOverview()
+                setStats(overview.stats)
+                setQuota(overview.quota)
+                setSuggestions(overview.suggestions)
+            } catch (error) {
+                console.error('Failed to load storage data:', error)
+            } finally {
+                setLoading(false)
+            }
         }
-    }
+        void loadStorageData()
+    }, [])
 
     const getCategoryIcon = (category: string) => {
         switch (category.toLowerCase()) {
