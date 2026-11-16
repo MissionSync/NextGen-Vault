@@ -30,20 +30,19 @@ export default function BeneficiariesPage() {
     const [refreshKey, setRefreshKey] = useState(0)
 
     useEffect(() => {
-        loadBeneficiaries()
-    }, [refreshKey])
-
-    const loadBeneficiaries = async () => {
-        try {
-            setLoading(true)
-            const data = await listBeneficiaries()
-            setBeneficiaries(data)
-        } catch (error) {
-            console.error('Failed to load beneficiaries:', error)
-        } finally {
-            setLoading(false)
+        const loadBeneficiaries = async () => {
+            try {
+                setLoading(true)
+                const data = await listBeneficiaries()
+                setBeneficiaries(data)
+            } catch (error) {
+                console.error('Failed to load beneficiaries:', error)
+            } finally {
+                setLoading(false)
+            }
         }
-    }
+        void loadBeneficiaries()
+    }, [refreshKey])
 
     const handleDelete = async (id: string) => {
         if (!confirm('Are you sure you want to remove this beneficiary? They will lose access to all shared files.')) return

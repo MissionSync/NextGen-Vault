@@ -29,33 +29,32 @@ export default function SettingsPage() {
     const [leavingFirm, setLeavingFirm] = useState(false)
 
     useEffect(() => {
-        loadData()
-    }, [])
+        const loadData = async () => {
+            try {
+                setLoading(true)
+                const [settingsData, beneficiariesData, connectedFirm] = await Promise.all([
+                    getLegacySettings(),
+                    listBeneficiaries(),
+                    getConnectedFirm(),
+                ])
+                setFirmName(connectedFirm)
 
-    const loadData = async () => {
-        try {
-            setLoading(true)
-            const [settingsData, beneficiariesData, connectedFirm] = await Promise.all([
-                getLegacySettings(),
-                listBeneficiaries(),
-                getConnectedFirm(),
-            ])
-            setFirmName(connectedFirm)
+                setSettings(settingsData)
+                setBeneficiaries(beneficiariesData)
 
-            setSettings(settingsData)
-            setBeneficiaries(beneficiariesData)
-
-            if (settingsData) {
-                setDelayDays(settingsData.activation_delay_days)
-                setEmailFreq(settingsData.email_frequency_days)
-                setSelectedBeneficiary(settingsData.transfer_to_beneficiary_id || '')
+                if (settingsData) {
+                    setDelayDays(settingsData.activation_delay_days)
+                    setEmailFreq(settingsData.email_frequency_days)
+                    setSelectedBeneficiary(settingsData.transfer_to_beneficiary_id || '')
+                }
+            } catch (error) {
+                console.error('Failed to load settings:', error)
+            } finally {
+                setLoading(false)
             }
-        } catch (error) {
-            console.error('Failed to load settings:', error)
-        } finally {
-            setLoading(false)
         }
-    }
+        void loadData()
+    }, [])
 
     const handleSave = async () => {
         try {

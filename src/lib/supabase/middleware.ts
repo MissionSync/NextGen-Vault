@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isPublicSignInPath } from '@/lib/auth/redirect'
 import { isFirmAppPath } from '@/lib/firms/paths'
 import { isInviteToken } from '@/lib/vault/tokens'
 
@@ -50,7 +51,7 @@ export async function updateSession(request: NextRequest) {
     }
 
     const firmInvite = request.nextUrl.searchParams.get('firm_invite')
-    if ((pathname === '/login' || pathname === '/signup') && firmInvite) {
+    if (isPublicSignInPath(pathname) && firmInvite) {
         if (!isInviteToken(firmInvite)) {
             return NextResponse.redirect(new URL('/invite/firm-invalid', request.url))
         }
@@ -65,9 +66,10 @@ export async function updateSession(request: NextRequest) {
         }
     }
 
-    // Redirect logged-in users away from auth pages.
+    // Signed-in visitors leave /login and /signup.
+    // /reset-password and /update-password stay reachable, including a recovery session.
     // An invite token is accepted on the server before the dashboard loads.
-    if ((pathname === '/login' || pathname === '/signup') && user) {
+    if (isPublicSignInPath(pathname) && user) {
         const invite = request.nextUrl.searchParams.get('invite')
         if (isInviteToken(invite)) {
             const acceptUrl = new URL('/invite/accept', request.url)
