@@ -2,9 +2,7 @@
 
 **Your secure legacy vault.** A private vault for important files, documents, passwords, and memories, passed on to trusted beneficiaries. White-labeled for firms.
 
-Website: [nextgen-vault.com](https://nextgen-vault.com)
-
-> Proprietary software of Poietes LLC. This repository is private. See [LICENSE](LICENSE).
+The website is not currently up.
 
 ## Features
 
